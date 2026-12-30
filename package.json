@@ -1,0 +1,28 @@
+{
+  "name": "ledgerlend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LedgerLend — Stellar-native DeFi lending and borrowing platform with LedgerVM proof-verified prices",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vi5hnuraj/LedgerLend-.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "postinstall": "npm --prefix backend install --no-audit --no-fund && npm --prefix frontend install --no-audit --no-fund",
+    "compile": "cd contracts && stellar contract build",
+    "test": "cd contracts && cargo test -p lending-pool",
+    "build": "cd frontend && npm run build",
+    "demo": "node scripts/demo.mjs",
+    "dev": "cd frontend && npm run dev",
+    "dev:backend": "cd backend && npm run dev",
+    "check-env": "./scripts/check-env",
+    "verify": "./scripts/verify-project",
+    "test:candles": "node scripts/test-candles.mjs",
+    "test:leverage": "node scripts/test-leverage.mjs",
+    "seed:testnet": "cd backend && node scripts/seed-testnet.mjs"
+  }
+}
