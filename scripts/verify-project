@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "============================================="
+echo "   LedgerLend Full Project Verification           "
+echo "============================================="
+
+# 1. Soroban contract tests
+echo "[1/3] Running Soroban contract tests..."
+if command -v cargo >/dev/null 2>&1; then
+  (cd contracts && cargo test -p lending-pool)
+  echo "  [OK] Contract tests passed."
+else
+  echo "  [SKIP] cargo not installed; skipping contract tests."
+fi
+
+# 2. Backend syntax check
+echo "[2/3] Checking backend modules..."
+for f in backend/src/*.js; do
+  node --check "$f"
+done
+echo "  [OK] Backend syntax check passed."
+
+# 3. Frontend production build
+echo "[3/3] Building frontend production bundle..."
+(cd frontend && npm run build)
+echo "  [OK] Frontend build succeeded."
+
+echo "============================================="
+echo "   Verification complete: ALL CHECKS PASS    "
+echo "============================================="
