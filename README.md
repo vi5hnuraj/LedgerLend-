@@ -18,7 +18,7 @@ Everything in this table was checked by running it, not by reading code.
 | Part | Status | Evidence |
 |---|---|---|
 | Soroban `lending-pool` contract | **Live on testnet** | `CAJQELXZ…34TKZ`, deploy tx `ee0508188ce97cab…6768ab85` |
-| Contract unit tests (7) | **Pass** | `npm run test` → supply/borrow/repay/withdraw, interest, liquidation, stale-price guard, admin-only oracle |
+| Contract unit tests (17) | **Pass** | `npm run test` → supply/borrow/repay/withdraw, interest, liquidation, liquidity and oracle guards, invalid amounts, authorization |
 | LedgerVM oracle on testnet | **Live** | price contract `CA2OE3AH…EQLE`, verifier `CACIYXDY…P6GU` |
 | Pool reads the live LedgerVM price on-chain | **Verified** | `stellar contract invoke … -- price` returns TWAP `156592268940953`, journal `1ce608b6b9…75cd6e` |
 | Frontend (Trade / Lend / Positions / Activity / Proofs) | **Runs** | `npm run demo` → http://localhost:5173 |
@@ -45,7 +45,7 @@ npm run demo         # starts the API and the web app
 
 Then open **http://localhost:5173**.
 
-`npm run demo` prints both URLs and stops both processes on `Ctrl+C`. Prefer separate terminals? Use `npm run dev:backend` (API on `:8787`) and `npm run dev` (web on `:5173`).
+`npm run demo` prints both URLs and stops both processes on `Ctrl+C`. If port `8787` or `5173` is already in use, the demo stops with a clear error. Run it on other ports with `PORT=8899 WEB_PORT=5180 npm run demo`; the frontend is pointed at the chosen API port automatically. Prefer separate terminals? Use `npm run dev:backend` (API on `:8787`) and `npm run dev` (web on `:5173`).
 
 **Two-minute tour**
 
@@ -69,7 +69,7 @@ Optional configuration lives in `backend/.env` (see `backend/.env.example`); the
 
 - Borrow rate: `2% + utilisation / 5`. Supply rate for USDC: `borrow rate × utilisation`. XLM pays no supply interest.
 - Health factor = `collateral value × liquidation threshold / debt`. Below `1.00` the account is liquidatable.
-- Borrowing and liquidation are **blocked when the LedgerVM price is stale or missing** — the pool contract enforces a maximum price age.
+- Borrowing and liquidation are **blocked when the LedgerVM price is stale or missing**. LedgerVM enforces price freshness inside `fresh_price()`; LedgerLend relies on that call reverting, and its own `read_price()` also rejects non-positive TWAP/VWAP values and a TWAP/VWAP deviation above 10%. LedgerLend does **not** independently enforce a maximum price age.
 
 ---
 
@@ -81,7 +81,7 @@ A lending market is only as trustworthy as the price it marks collateral with. M
 2. **Deterministic computation.** It computes the TWAP and VWAP over a defined ledger window inside the zkVM.
 3. **Proof.** It emits a **Groth16 proof** whose public journal contains the pair, ledger window, trade count, TWAP, VWAP and volumes.
 4. **On-chain verification.** LedgerVM's Soroban verifier contract verifies the proof; the price contract accepts it only if the journal is inside configured limits (pair, window, trade count, TWAP band) and the proof is fresh.
-5. **Consumption.** LedgerLend's pool calls `fresh_price()` and refuses to borrow or liquidate on a stale price.
+5. **Consumption.** LedgerLend's pool calls `fresh_price()` and refuses to borrow or liquidate when that call fails. LedgerVM enforces freshness; LedgerLend adds its own positive-price and TWAP/VWAP deviation checks.
 
 LedgerLend adds the last mile: **collateral valuation, borrowing limits, health factors and liquidation all read that verified price**, and the UI exposes the raw evidence — journal digest, checkpoint ID, ledger range, trade count — in the **Proofs** explorer so anyone can independently check what price was used and when.
 
@@ -101,7 +101,7 @@ Stellar ledger (signed)
 ```text
 ledgerlend/
 ├── contracts/                      # Soroban (Rust) workspace
-│   ├── lending-pool/src/lib.rs     # pool + 7 unit tests
+│   ├── lending-pool/src/lib.rs     # pool + 17 unit tests
 │   └── deployments/testnet.json    # deployed contract addresses
 ├── backend/                        # Node.js API (port 8787)
 │   ├── src/stellar.js              # Soroban RPC / Horizon reads, tx building & submission, DEX book + swaps
@@ -143,7 +143,7 @@ Details in [`docs/deployment.md`](docs/deployment.md).
 ## 6. Tests & verification
 
 ```bash
-npm run test      # cargo test -p lending-pool (7 contract tests)
+npm run test      # cargo test -p lending-pool (17 contract tests)
 npm run compile   # stellar contract build (WASM)
 npm run build     # frontend production build
 npm run verify    # contract tests + backend syntax check + frontend build
@@ -156,6 +156,7 @@ npm run verify    # contract tests + backend syntax check + frontend build
 
 - **Tokenized stocks are not implemented.** They need (a) supported Stellar stock tokens and (b) a stock-price data source that LedgerVM can actually prove. The first validated market is **XLM + USDC**; the UI says so rather than pretending.
 - **Testnet only.** No audit, no mainnet deployment, testnet assets only.
+- **The deployed pool is an earlier build than this source.** The liquidation repayment cap and the no-debt withdraw fix are in `contracts/lending-pool/src/lib.rs` and covered by unit tests, but the contract on testnet was not redeployed. See `docs/security.md` §5.
 - **Proof explorer checks are local** (journal digest, selector, image ID, schema, limits). Full Groth16 verification runs in LedgerVM's verifier contract on Stellar — that is the authoritative check, and the UI links to it.
 - **Wallet connection uses Stellar Wallets Kit** (Freighter, xBull, Varial, Lobstr and others). Wallets locked to mainnet cannot sign for this testnet build.
 - The demo account key is **derived deterministically from a fixed string** and exists only to sign testnet transactions in Demo mode. Never use that derivation pattern for anything of value.

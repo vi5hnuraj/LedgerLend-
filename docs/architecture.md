@@ -56,10 +56,10 @@ Implements the on-chain lending market for the first market (XLM + USDC):
 - **`set_collateral`:** toggles an asset as collateral; blocking a toggle that would break health.
 - **`borrow` / `repay`:** USDC loans against enabled XLM/USDC collateral. Borrow checks LTV and health; the price is read from LedgerVM.
 - **`liquidate`:** when health < 1.00, a liquidator repays USDC debt and seizes collateral worth the repaid value plus a 5% bonus.
-- **`price` / `fresh_price`:** the pool calls `env.invoke_contract::<LedgerVmPrice>(oracle, "fresh_price")` and rejects stale or missing prices.
+- **`price` / `fresh_price`:** the pool calls `env.invoke_contract::<LedgerVmPrice>(oracle, "fresh_price")`. LedgerVM enforces price freshness inside `fresh_price()`; the pool's `read_price()` rejects non-positive TWAP/VWAP values and a TWAP/VWAP deviation above 10%. The pool does not enforce a maximum price age itself.
 - **Risk params (mirrored in backend):** XLM LTV 65% / liq threshold 75% / bonus 5%; USDC LTV 80% / threshold 85% / bonus 5%.
 - **Rates:** USDC borrow APR = `2% + utilisation / 5`; USDC supply APR = `borrow APR × utilisation`; XLM is collateral only.
-- **Tests:** 7 unit tests cover price reading, supply/collateral/borrow/repay/withdraw, collateral toggle vs health, interest accrual, liquidation on a price drop, stale-price blocking and admin-only oracle changes.
+- **Tests:** 17 unit tests cover price reading, supply/collateral/borrow/repay/withdraw, collateral toggle vs health, interest accrual, liquidation (XLM and USDC collateral, repayment cap, non-collateral protection), insufficient liquidity, stale-oracle blocking for borrow and liquidation, TWAP/VWAP deviation, invalid amounts, smallest-unit boundaries and authorization checks.
 
 ### 1.2 LedgerVM oracle ([github.com/aagneye/ledgerVM](https://github.com/aagneye/ledgerVM))
 - A **RISC Zero zkVM guest** validates Stellar validator signatures and computes the SDEX TWAP/VWAP for XLM/USDC.
@@ -107,7 +107,7 @@ Vite + React single-page app in the LedgerLend design system.
 1. LedgerVM proves the XLM/USDC TWAP/VWAP from a window of Stellar ledgers.
 2. The proof + journal are submitted to LedgerVM's price contract and accepted (on-chain verifier).
 3. LedgerLend's backend reads `fresh_price()` over Soroban RPC (with cache) for the UI.
-4. LedgerLend's lending pool calls the same `fresh_price()` on-chain; stale prices block borrowing and liquidation.
+4. LedgerLend's lending pool calls the same `fresh_price()` on-chain. LedgerVM reverts on a stale price, which blocks borrowing and liquidation; LedgerLend adds positive-price and TWAP/VWAP deviation checks.
 5. Every write from the UI is prepared by the backend (simulated and assembled), signed by the user's wallet — or the demo key for the demo account — and submitted to testnet.
 
 ## 3. Tokenized Stocks (Planned)

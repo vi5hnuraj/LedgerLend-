@@ -6,7 +6,7 @@
 
 ```bash
 stellar contract build                 # target/wasm32v1-none/release/lending_pool.wasm
-cargo test -p lending-pool             # 7 unit tests
+cargo test -p lending-pool             # 17 unit tests
 ```
 
 ## Interface
@@ -17,7 +17,7 @@ cargo test -p lending-pool             # 7 unit tests
 - `supply(user, asset, amount)`, `withdraw(user, asset, amount)`
 - `set_collateral(user, asset, enabled)`
 - `borrow(user, amount)`, `repay(user, amount)`
-- `liquidate(liquidator, user, amount)`
+- `liquidate(liquidator, user, amount)` — repays at most the enabled collateral value plus the 5% bonus; only enabled collateral is seized
 - `account(user)`, `health(user)`, `debt_of(user)`, `supplied_balance(user, asset)`
 
 Amounts are 7-decimal token units; indices use 1e18; XLM price uses LedgerVM's 14-decimal fixed point.

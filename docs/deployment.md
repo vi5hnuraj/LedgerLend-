@@ -42,7 +42,7 @@ LedgerVM ([github.com/aagneye/ledgerVM](https://github.com/aagneye/ledgerVM)) pr
 - **Accepted proof (milestone-8):** tx `950797e5241f3e5be4d0e3d5d3abab9a27f02e4e19d763811b32c505aeff4b5d`, accepted in ledger `6498792`
 - **Price data:** ledgers `6497651–6497662`, 10 trades, XLM priced in USDC, 14 decimals
 
-The backend reads `fresh_price()` from this contract and the pool calls it on-chain. `backend/data/proofs/` holds LedgerVM proof artifacts copied from the LedgerVM repository (Apache-2.0) for the proof explorer.
+The backend reads `fresh_price()` from this contract and the pool calls it on-chain. LedgerVM enforces price freshness inside `fresh_price()`. LedgerLend's pool relies on that call reverting, and its own `read_price()` also checks for positive prices and a TWAP/VWAP deviation of at most 10%; it does not enforce a maximum price age itself. `backend/data/proofs/` holds LedgerVM proof artifacts copied from the LedgerVM repository (Apache-2.0) for the proof explorer.
 
 ## 4. Redeploying the Pool (optional)
 
@@ -60,7 +60,7 @@ Then call `__constructor(admin, oracle, xlm_sac, usdc_sac)` with the LedgerVM pr
 
 ## 5. Backend & Frontend Deployment
 
-- **Backend:** Node.js ≥ 22. Run `PORT=8787 npm start` in `backend/`. Set `SOROBAN_RPC_URL` and the contract addresses if you redeploy. The activity log persists in `backend/data/txlog.json` (runtime, gitignored).
+- **Backend:** Node.js ≥ 22. Run `npm start` in `backend/` (default port `8787`, override with `PORT`). Set `SOROBAN_RPC_URL` and the contract addresses if you redeploy. The activity log persists in `backend/data/txlog.json` (runtime, gitignored). The demo runner checks the ports first and stops with a clear error when `PORT` or `WEB_PORT` is busy.
 - **Frontend:** `cd frontend && npm run build` produces `dist/`. Set `VITE_API_URL` at build time to the backend's public URL. `frontend/vercel.json` contains SPA rewrites for static hosting.
 
 ## 6. Testnet Limits

@@ -41,6 +41,17 @@ npm run dev
 Open `http://localhost:5173`.
 
 > The backend reads `PORT` from the environment first, then `backend/.env`. If your shell exports another `PORT`, pass `PORT=8787` explicitly.
+>
+> If port `8787` or `5173` is already in use, the demo stops with a clear error instead of starting half way. Pick other ports and point the frontend at the API:
+>
+> ```bash
+> PORT=8899 WEB_PORT=5180 npm run demo
+> # or, with separate terminals:
+> PORT=8899 npm run dev:backend
+> VITE_API_URL=http://127.0.0.1:8899 npm run dev -- --port 5180
+> ```
+>
+> `npm run demo` sets `VITE_API_URL` for the frontend automatically from `PORT`.
 
 ## 4. Project Layout
 
@@ -82,7 +93,8 @@ scripts/
 | `LEDGERVM_PRICE_CONTRACT` | testnet price contract | LedgerVM oracle |
 | `LEDGERVM_VERIFIER` | testnet verifier | LedgerVM verifier |
 | `ADMIN_ADDRESS` | deployment file | Admin address |
-| `VITE_API_URL` (frontend) | `http://localhost:8787` | Backend URL |
+| `WEB_PORT` (`npm run demo`) | `5173` | Frontend dev port for the demo runner |
+| `VITE_API_URL` (frontend) | `http://localhost:8787` | Backend URL; `npm run demo` sets it from `PORT` |
 
 ## 6. How an action reaches the chain
 
@@ -98,7 +110,7 @@ Delete `data/txlog.json` to clear the Activity feed. It never affects balances o
 ## 7. Tests & Checks
 
 ```bash
-npm run test         # cargo test -p lending-pool (7 tests)
+npm run test         # cargo test -p lending-pool (17 tests)
 npm run compile      # stellar contract build
 npm run build        # frontend production build
 npm run verify       # cargo tests + frontend build + backend node --check
@@ -109,4 +121,4 @@ npm run verify       # cargo tests + frontend build + backend node --check
 - **Price offline / "LedgerVM price unavailable":** the public testnet RPC may be rate-limited; retry after a few seconds.
 - **`stellar` not found:** install Stellar CLI 30+ for contract builds; not needed to run the app.
 - **No wallet detected:** use the Demo account; the app works without any extension.
-- **Port already in use:** stop the old process or set a different `PORT` and `VITE_API_URL`.
+- **Port already in use:** `npm run demo` prints which port is busy and exits. Stop the old process, or run with `PORT=<api-port> WEB_PORT=<web-port> npm run demo`. For separate terminals, set `PORT` on the backend and `VITE_API_URL=http://127.0.0.1:<api-port>` on the frontend.

@@ -4,16 +4,17 @@
 
 - **No trusted price server.** XLM/USDC prices come from LedgerVM, a RISC Zero zkVM oracle. A guest program checks Stellar validator signatures and computes the SDEX TWAP/VWAP from signed ledger data.
 - **Proof-verified acceptance.** LedgerVM's price contract accepts a price only with a valid Groth16 proof and a public journal inside configured limits (pair, ledger window, trade count, TWAP band). The Groth16 proof is verified by LedgerVM's verifier contract on Stellar.
-- **On-chain enforcement.** LedgerLend's pool calls `fresh_price()` on the LedgerVM price contract and blocks borrowing and liquidation when the price is missing or stale (max age enforced in the contract).
+- **On-chain enforcement and freshness.** LedgerLend's pool calls `fresh_price()` on the LedgerVM price contract for every price-dependent action. **LedgerVM enforces price freshness inside `fresh_price()`**: it reverts when the stored price is stale or unavailable, so borrowing and liquidation fail. LedgerLend does **not** independently enforce a maximum price age. Its own `read_price()` checks reject non-positive TWAP/VWAP values and a TWAP/VWAP deviation greater than 10% (`MAX_TWAP_VWAP_DEVIATION_BPS`).
+- **Unaffected actions during an oracle outage.** `repay` does not read the oracle, so borrowers can always repay. `withdraw` reads the oracle only when the account has debt; with no debt, a withdrawal is allowed while the oracle is unavailable.
 - **USDC peg.** USDC is valued at $1 in the first market. If the USDC peg breaks, parameters must be reviewed before adding more markets.
 
 ## 2. Contract Controls (`lending-pool`)
 
-- **Admin-only configuration.** Only the admin can change the oracle address or risk parameters (`set_oracle`, config setters).
+- **Admin-only configuration.** Only the admin can change the oracle address (`set_oracle`). Risk parameters are compile-time constants in the contract.
 - **Health checks.** Withdraw and collateral toggles fail if they would push the health factor below 1. Borrow fails above the LTV limit or below the minimum health.
-- **Liquidation.** Only accounts with health < 1.00 can be liquidated. The liquidator repays USDC debt and seizes collateral worth the repaid value plus a 5% bonus, XLM first then USDC. Self-liquidation is rejected.
+- **Liquidation.** Only accounts with health < 1.00 can be liquidated. The liquidator repays USDC debt and seizes **enabled** collateral worth the repaid value plus a 5% bonus, XLM first then USDC. The repayment is capped at `collateral value / 1.05`, so a liquidator never pays more than the collateral can cover. Non-collateral supply is never seized. Self-liquidation is rejected.
 - **Interest math.** 1e18-scale liquidity and borrow indices, 7-decimal token amounts, checked arithmetic. Interest accrues to USDC suppliers from USDC borrowers.
-- **Unit tests.** 7 contract tests cover price reading, supply/collateral/borrow/repay/withdraw, collateral toggles vs health, interest accrual, liquidation on price drop, stale/unavailable price blocking, and admin-only oracle changes.
+- **Unit tests.** 17 contract tests cover price reading, supply/collateral/borrow/repay/withdraw, collateral toggles vs health, interest accrual, liquidation with XLM and USDC collateral, repayment capping and non-collateral protection, insufficient pool liquidity, stale oracle behaviour for borrow and liquidation separately, TWAP/VWAP deviation rejection and its boundary, zero/negative/over-balance amounts, smallest-unit boundaries, and authorization / self-liquidation edge cases.
 
 ## 3. Backend Controls
 
@@ -29,6 +30,7 @@
 
 ## 5. Honest Limitations (Read Before Judging Security)
 
+- **The deployed contract was built from an earlier source revision.** The liquidation cap and the no-debt withdraw fix were added to the repository and tested with Soroban unit tests. The contract deployed on testnet (`contracts/deployments/testnet.json`) was not redeployed in this pass, so its on-chain behaviour still matches the older build.
 - **The Activity feed is a local log, not a ledger of record.** `backend/data/txlog.json` stores the hashes of transactions submitted through LedgerLend so the UI can list them. Balances, positions and health are always read from the deployed pool contract; deleting that file changes nothing on-chain. Do not treat it as a production lending protocol.
 - **Proof explorer checks are local.** The browser/backend checks journal digest, selector, image ID, schema and limits. Full Groth16 verification happens only in LedgerVM's verifier contract.
 - **Testnet only.** No audits have been performed. Not financial advice, not production ready.

@@ -506,35 +506,31 @@ impl LendingPool {
         if amount > balance {
             return Err(Error::InsufficientBalance);
         }
-        // Check health after withdrawal.
-        let price = if asset == Asset::Xlm || collateral_enabled(&env, &user, Asset::Xlm) {
-            Some(read_price(&env)?)
-        } else {
-            None
-        };
-        let xlm_price = match price {
-            Some(p) => p.xlm_price,
-            None => read_price(&env)?.xlm_price,
-        };
-        let new_bal = balance - amount;
-        let acc = match asset {
-            Asset::Xlm => compute_account(
-                &env,
-                &user,
-                xlm_price,
-                Some((new_bal, collateral_enabled(&env, &user, Asset::Xlm))),
-                None,
-            ),
-            Asset::Usdc => compute_account(
-                &env,
-                &user,
-                xlm_price,
-                None,
-                Some((new_bal, collateral_enabled(&env, &user, Asset::Usdc))),
-            ),
-        };
-        if acc.health < INDEX_SCALE {
-            return Err(Error::InsufficientCollateral);
+        // Health only matters when the account has debt. Without debt, a
+        // withdrawal can never make the account unsafe, so it does not need
+        // the oracle and stays available while the price is stale.
+        if debt_of(&env, &user) > 0 {
+            let price = read_price(&env)?;
+            let new_bal = balance - amount;
+            let acc = match asset {
+                Asset::Xlm => compute_account(
+                    &env,
+                    &user,
+                    price.xlm_price,
+                    Some((new_bal, collateral_enabled(&env, &user, Asset::Xlm))),
+                    None,
+                ),
+                Asset::Usdc => compute_account(
+                    &env,
+                    &user,
+                    price.xlm_price,
+                    None,
+                    Some((new_bal, collateral_enabled(&env, &user, Asset::Usdc))),
+                ),
+            };
+            if acc.health < INDEX_SCALE {
+                return Err(Error::InsufficientCollateral);
+            }
         }
         let token_addr = token_for(&env, asset)?;
         let available = token::Client::new(&env, &token_addr)
@@ -573,11 +569,6 @@ impl LendingPool {
         accrue(&env)?;
         if !enabled && debt_of(&env, &user) > 0 {
             let price = read_price(&env)?;
-            let acc = match asset {
-                Asset::Xlm => compute_account(&env, &user, price.xlm_price, Some((0, false)), None),
-                Asset::Usdc => compute_account(&env, &user, price.xlm_price, None, Some((0, false))),
-            };
-            // Use actual balances with the flag overridden.
             let real = compute_account(&env, &user, price.xlm_price, None, None);
             let health = if real.debt == 0 {
                 i128::MAX
@@ -595,7 +586,6 @@ impl LendingPool {
                 }
                 weighted * INDEX_SCALE / real.debt
             };
-            let _ = acc;
             if health < INDEX_SCALE {
                 return Err(Error::InsufficientCollateral);
             }
@@ -666,8 +656,9 @@ impl LendingPool {
     }
 
     /// Liquidate an unhealthy account (health factor < 1). The liquidator
-    /// repays USDC debt and receives collateral worth the repaid value plus a
-    /// 5% bonus, taken from XLM collateral first, then USDC collateral.
+    /// repays USDC debt and receives enabled collateral worth the repaid value
+    /// plus a 5% bonus, taken from XLM collateral first, then USDC collateral.
+    /// The repayment is capped at what the enabled collateral can cover.
     pub fn liquidate(
         env: Env,
         liquidator: Address,
@@ -690,7 +681,20 @@ impl LendingPool {
         if acc.health >= INDEX_SCALE {
             return Err(Error::HealthyAccount);
         }
-        let pay = repay_amount.min(acc.debt);
+        // Cap the repayment at what the enabled collateral can cover plus the
+        // liquidation bonus. Without this cap a liquidator could repay the
+        // full debt on a deeply underwater account and receive collateral worth
+        // far less than they paid.
+        let max_bonus = if liq_bonus_bps(Asset::Xlm) > liq_bonus_bps(Asset::Usdc) {
+            liq_bonus_bps(Asset::Xlm)
+        } else {
+            liq_bonus_bps(Asset::Usdc)
+        };
+        let max_repay = acc.collateral_value * BPS / (BPS + max_bonus);
+        if max_repay <= 0 {
+            return Err(Error::InsufficientCollateral);
+        }
+        let pay = repay_amount.min(acc.debt).min(max_repay);
         let cfg = config(&env)?;
         let usdc = token::Client::new(&env, &cfg.usdc);
         usdc.transfer(&liquidator, &env.current_contract_address(), &pay);
@@ -710,33 +714,38 @@ impl LendingPool {
         set_i128(&env, &DataKey::TotalDebt, (total - pay).max(0));
 
         // Seize collateral: value to seize = pay value + bonus (USD 7 decimals).
+        // Only enabled collateral can be seized.
         let mut remaining_value = pay; // USDC valued at $1
         // XLM first.
-        let xlm_bal = supply_balance(&env, &user, Asset::Xlm);
-        if xlm_bal > 0 {
-            let want_value = remaining_value + remaining_value * liq_bonus_bps(Asset::Xlm) / BPS;
-            let mut seize_xlm = want_value * PRICE_SCALE / price.xlm_price;
-            if seize_xlm > xlm_bal {
-                seize_xlm = xlm_bal;
-            }
-            if seize_xlm > 0 {
-                let xlm_shares = seize_xlm * INDEX_SCALE / INDEX_SCALE;
-                let u_shares = supply_shares(&env, &user, Asset::Xlm);
-                let l_shares = supply_shares(&env, &liquidator, Asset::Xlm);
-                env.storage()
-                    .persistent()
-                    .set(&DataKey::Supply(user.clone(), Asset::Xlm), &(u_shares - xlm_shares));
-                env.storage()
-                    .persistent()
-                    .set(&DataKey::Supply(liquidator.clone(), Asset::Xlm), &(l_shares + xlm_shares));
-                remaining_value -= (value_usd(seize_xlm, price.xlm_price)
-                    * BPS
-                    / (BPS + liq_bonus_bps(Asset::Xlm)))
-                    .min(remaining_value);
+        if acc.xlm_collateral {
+            let xlm_bal = supply_balance(&env, &user, Asset::Xlm);
+            if xlm_bal > 0 {
+                let want_value = remaining_value + remaining_value * liq_bonus_bps(Asset::Xlm) / BPS;
+                let mut seize_xlm = want_value * PRICE_SCALE / price.xlm_price;
+                if seize_xlm > xlm_bal {
+                    seize_xlm = xlm_bal;
+                }
+                if seize_xlm > 0 {
+                    let xlm_shares = seize_xlm * INDEX_SCALE / supply_index(&env, Asset::Xlm);
+                    let u_shares = supply_shares(&env, &user, Asset::Xlm);
+                    let l_shares = supply_shares(&env, &liquidator, Asset::Xlm);
+                    env.storage().persistent().set(
+                        &DataKey::Supply(user.clone(), Asset::Xlm),
+                        &(u_shares - xlm_shares),
+                    );
+                    env.storage().persistent().set(
+                        &DataKey::Supply(liquidator.clone(), Asset::Xlm),
+                        &(l_shares + xlm_shares),
+                    );
+                    remaining_value -= (value_usd(seize_xlm, price.xlm_price)
+                        * BPS
+                        / (BPS + liq_bonus_bps(Asset::Xlm)))
+                        .min(remaining_value);
+                }
             }
         }
         // Then USDC collateral, if any remains to cover.
-        if remaining_value > 0 {
+        if acc.usdc_collateral && remaining_value > 0 {
             let usdc_bal = supply_balance(&env, &user, Asset::Usdc);
             if usdc_bal > 0 {
                 let want_value = remaining_value + remaining_value * liq_bonus_bps(Asset::Usdc) / BPS;
@@ -1039,7 +1048,7 @@ mod tests {
     }
 
     #[test]
-    fn stale_or_unavailable_price_blocks_borrow_and_liquidation() {
+    fn missing_price_blocks_borrow_and_account_views() {
         let f = setup();
         f.pool.supply(&f.user, &Asset::Xlm, &(100 * ONE_XLM));
         f.pool.set_collateral(&f.user, &Asset::Xlm, &true);
@@ -1048,6 +1057,241 @@ mod tests {
         f.pool.set_oracle(&empty_oracle_id);
         assert!(f.pool.try_borrow(&f.user, &ONE_USDC).is_err());
         assert!(f.pool.try_account(&f.user).is_err());
+    }
+
+    #[test]
+    fn borrow_fails_when_pool_lacks_liquidity() {
+        let f = setup();
+        token::StellarAssetClient::new(&f.env, &f.xlm).mint(&f.user, &(10_000 * ONE_XLM));
+        f.pool.supply(&f.user, &Asset::Xlm, &(10_000 * ONE_XLM));
+        f.pool.set_collateral(&f.user, &Asset::Xlm, &true);
+        // Borrow power is $9,750, but the pool only holds 3,000 USDC.
+        assert!(f.pool.try_borrow(&f.user, &(3_001 * ONE_USDC)).is_err());
+        f.pool.borrow(&f.user, &(3_000 * ONE_USDC));
+        assert_eq!(f.pool.debt_of(&f.user), 3_000 * ONE_USDC);
+        // The pool is empty now; no further borrow is possible.
+        assert!(f.pool.try_borrow(&f.user, &ONE_USDC).is_err());
+    }
+
+    #[test]
+    fn stale_oracle_blocks_borrow_but_repay_and_withdraw_still_work() {
+        let f = setup();
+        f.pool.supply(&f.user, &Asset::Xlm, &(1_000 * ONE_XLM));
+        f.pool.set_collateral(&f.user, &Asset::Xlm, &true);
+        f.pool.borrow(&f.user, &(500 * ONE_USDC));
+
+        let empty_oracle = f.env.register(MockOracle, ());
+        f.pool.set_oracle(&empty_oracle);
+        assert!(f.pool.try_borrow(&f.user, &ONE_USDC).is_err());
+        assert!(f.pool.try_account(&f.user).is_err());
+
+        // Repaying does not need the oracle.
+        assert_eq!(f.pool.repay(&f.user, &(500 * ONE_USDC)), 500 * ONE_USDC);
+        assert_eq!(f.pool.debt_of(&f.user), 0);
+        // With no debt left, withdrawing does not need the oracle either.
+        f.pool.withdraw(&f.user, &Asset::Xlm, &(1_000 * ONE_XLM));
+        assert_eq!(f.pool.supplied_balance(&f.user, &Asset::Xlm), 0);
+    }
+
+    #[test]
+    fn stale_oracle_blocks_liquidation() {
+        let f = setup();
+        f.pool.supply(&f.user, &Asset::Xlm, &(1_000 * ONE_XLM));
+        f.pool.set_collateral(&f.user, &Asset::Xlm, &true);
+        f.pool.borrow(&f.user, &(900 * ONE_USDC));
+
+        let drop = xlm_price("1.00");
+        f.oracle.set(&drop, &drop, &1_000_000_000, &1_000_030_000);
+        assert!(f.pool.health(&f.user) < INDEX_SCALE);
+
+        let empty_oracle = f.env.register(MockOracle, ());
+        f.pool.set_oracle(&empty_oracle);
+        assert!(f.pool.try_liquidate(&f.lp, &f.user, &(100 * ONE_USDC)).is_err());
+
+        // Restore the live oracle: the liquidation goes through.
+        let live = f.oracle.address.clone();
+        f.pool.set_oracle(&live);
+        assert_eq!(f.pool.liquidate(&f.lp, &f.user, &(100 * ONE_USDC)), 100 * ONE_USDC);
+    }
+
+    #[test]
+    fn twap_vwap_deviation_above_threshold_is_rejected() {
+        let f = setup();
+        f.pool.supply(&f.user, &Asset::Xlm, &(1_000 * ONE_XLM));
+        f.pool.set_collateral(&f.user, &Asset::Xlm, &true);
+
+        // 11% deviation: diff * 10_000 > vwap * 1_000.
+        f.oracle.set(
+            &xlm_price("1.11"),
+            &xlm_price("1.00"),
+            &1_001_000_000,
+            &1_001_030_000,
+        );
+        assert!(f.pool.try_price().is_err());
+        assert!(f.pool.try_borrow(&f.user, &ONE_USDC).is_err());
+        assert!(f.pool.try_account(&f.user).is_err());
+
+        // Exactly 10% sits on the boundary and is accepted.
+        f.oracle.set(
+            &xlm_price("1.10"),
+            &xlm_price("1.00"),
+            &1_001_000_000,
+            &1_001_030_000,
+        );
+        let p = f.pool.price();
+        assert_eq!(p.xlm_price, xlm_price("1.10"));
+        assert_eq!(p.xlm_vwap, xlm_price("1.00"));
+    }
+
+    #[test]
+    fn rejects_zero_negative_and_over_balance_amounts() {
+        let f = setup();
+        assert!(f.pool.try_supply(&f.user, &Asset::Xlm, &0).is_err());
+        assert!(f.pool.try_supply(&f.user, &Asset::Xlm, &-5).is_err());
+
+        f.pool.supply(&f.user, &Asset::Xlm, &(100 * ONE_XLM));
+        f.pool.set_collateral(&f.user, &Asset::Xlm, &true);
+        assert!(f.pool.try_withdraw(&f.user, &Asset::Xlm, &0).is_err());
+        assert!(f.pool.try_withdraw(&f.user, &Asset::Xlm, &-1).is_err());
+        assert!(f.pool.try_withdraw(&f.user, &Asset::Xlm, &(101 * ONE_XLM)).is_err());
+        assert!(f.pool.try_borrow(&f.user, &0).is_err());
+        assert!(f.pool.try_borrow(&f.user, &-1).is_err());
+        assert!(f.pool.try_repay(&f.user, &0).is_err());
+        assert!(f.pool.try_repay(&f.user, &-1).is_err());
+        assert!(f.pool.try_repay(&f.user, &ONE_USDC).is_err()); // NoDebt
+        assert!(f.pool.try_liquidate(&f.lp, &f.user, &0).is_err());
+        assert!(f.pool.try_liquidate(&f.lp, &f.user, &-1).is_err());
+    }
+
+    #[test]
+    fn handles_smallest_units_and_exact_borrow_limit() {
+        let f = setup();
+        // 100 units of USDC (0.0000100 USDC) at $1; 80% LTV = 80 units.
+        f.pool.supply(&f.user, &Asset::Usdc, &100);
+        f.pool.set_collateral(&f.user, &Asset::Usdc, &true);
+        let acc = f.pool.account(&f.user);
+        assert_eq!(acc.collateral_value, 100);
+        assert_eq!(acc.borrow_power, 80);
+        assert!(f.pool.try_borrow(&f.user, &81).is_err());
+        f.pool.borrow(&f.user, &80);
+        assert_eq!(f.pool.debt_of(&f.user), 80);
+        assert_eq!(f.pool.repay(&f.user, &40), 40);
+        assert_eq!(f.pool.debt_of(&f.user), 40);
+        // One base unit can be supplied and tracked exactly.
+        f.pool.supply(&f.user, &Asset::Xlm, &1);
+        assert_eq!(f.pool.supplied_balance(&f.user, &Asset::Xlm), 1);
+    }
+
+    #[test]
+    fn liquidation_seizes_xlm_then_usdc_with_bonus() {
+        let f = setup();
+        f.pool.supply(&f.user, &Asset::Xlm, &(1_000 * ONE_XLM));
+        f.pool.supply(&f.user, &Asset::Usdc, &(1_000 * ONE_USDC));
+        f.pool.set_collateral(&f.user, &Asset::Xlm, &true);
+        f.pool.set_collateral(&f.user, &Asset::Usdc, &true);
+        f.pool.borrow(&f.user, &(1_700 * ONE_USDC));
+
+        // XLM at $0.50: XLM weighted $375 + USDC weighted $850 = $1,225 < $1,700 debt.
+        let drop = xlm_price("0.50");
+        f.oracle.set(&drop, &drop, &1_000_000_000, &1_000_030_000);
+        assert!(f.pool.health(&f.user) < INDEX_SCALE);
+
+        let lp_usdc_before = f.pool.supplied_balance(&f.lp, &Asset::Usdc);
+        assert_eq!(f.pool.liquidate(&f.lp, &f.user, &(1_000 * ONE_USDC)), 1_000 * ONE_USDC);
+
+        // XLM is seized first and fully: 1000 XLM worth $500.
+        assert_eq!(f.pool.supplied_balance(&f.user, &Asset::Xlm), 0);
+        assert_eq!(f.pool.supplied_balance(&f.lp, &Asset::Xlm), 1_000 * ONE_XLM);
+        // The remaining repay value ($523.81) plus 5% bonus = $550 is taken in USDC.
+        // Total seized value = $500 + $550 = $1,050 = 1.05 x the $1,000 repaid.
+        assert_eq!(
+            f.pool.supplied_balance(&f.lp, &Asset::Usdc),
+            lp_usdc_before + 550 * ONE_USDC
+        );
+        assert_eq!(f.pool.supplied_balance(&f.user, &Asset::Usdc), 450 * ONE_USDC);
+        assert_eq!(f.pool.debt_of(&f.user), 700 * ONE_USDC);
+    }
+
+    #[test]
+    fn liquidation_caps_repayment_when_collateral_cannot_cover_debt_and_bonus() {
+        let f = setup();
+        f.pool.supply(&f.user, &Asset::Xlm, &(1_000 * ONE_XLM));
+        f.pool.set_collateral(&f.user, &Asset::Xlm, &true);
+        f.pool.borrow(&f.user, &(900 * ONE_USDC));
+
+        // XLM crashes to $0.10: $100 of collateral against $900 of debt.
+        let drop = xlm_price("0.10");
+        f.oracle.set(&drop, &drop, &1_000_000_000, &1_000_030_000);
+        assert!(f.pool.health(&f.user) < INDEX_SCALE);
+
+        let lp_usdc_before = token::Client::new(&f.env, &f.usdc).balance(&f.lp);
+        // Asking to repay the full 900 USDC is capped to what the collateral covers: $100 / 1.05.
+        let paid = f.pool.liquidate(&f.lp, &f.user, &(900 * ONE_USDC));
+        assert_eq!(paid, 100 * ONE_USDC * BPS / (BPS + XLM_LIQ_BONUS_BPS));
+        assert_eq!(
+            token::Client::new(&f.env, &f.usdc).balance(&f.lp),
+            lp_usdc_before - paid
+        );
+        // The liquidator receives almost all 1000 XLM (worth $100) for ~$95.24.
+        let seized = f.pool.supplied_balance(&f.lp, &Asset::Xlm);
+        assert!(seized >= 999 * ONE_XLM && seized <= 1_000 * ONE_XLM);
+        assert!(f.pool.supplied_balance(&f.user, &Asset::Xlm) <= 100);
+        // The rest of the debt stays open and the account stays unhealthy.
+        assert_eq!(f.pool.debt_of(&f.user), 900 * ONE_USDC - paid);
+        assert!(f.pool.health(&f.user) < INDEX_SCALE);
+    }
+
+    #[test]
+    fn liquidation_does_not_seize_non_collateral_supply() {
+        let f = setup();
+        // Lower total USDC supply so a year of interest makes the loan unhealthy.
+        f.pool.withdraw(&f.lp, &Asset::Usdc, &(2_500 * ONE_USDC));
+        f.pool.supply(&f.user, &Asset::Xlm, &(1_000 * ONE_XLM)); // NOT enabled as collateral
+        f.pool.supply(&f.user, &Asset::Usdc, &(1_000 * ONE_USDC));
+        f.pool.set_collateral(&f.user, &Asset::Usdc, &true);
+        f.pool.borrow(&f.user, &(800 * ONE_USDC));
+
+        // Two years of interest push debt above the 85% USDC liquidation threshold.
+        f.env.ledger().set_timestamp(1_000_000 + 2 * 31_536_000);
+        assert!(f.pool.health(&f.user) < INDEX_SCALE);
+
+        let user_usdc_before = f.pool.supplied_balance(&f.user, &Asset::Usdc);
+        let lp_usdc_before = f.pool.supplied_balance(&f.lp, &Asset::Usdc);
+        f.pool.liquidate(&f.lp, &f.user, &(100 * ONE_USDC));
+
+        // Only enabled USDC collateral is seized; the XLM supply is untouched.
+        assert_eq!(f.pool.supplied_balance(&f.user, &Asset::Xlm), 1_000 * ONE_XLM);
+        assert_eq!(f.pool.supplied_balance(&f.lp, &Asset::Xlm), 0);
+        // Share conversion can lose at most a couple of base units to rounding.
+        let user_after = f.pool.supplied_balance(&f.user, &Asset::Usdc);
+        let lp_after = f.pool.supplied_balance(&f.lp, &Asset::Usdc);
+        let expect_user = user_usdc_before - 105 * ONE_USDC;
+        let expect_lp = lp_usdc_before + 105 * ONE_USDC;
+        assert!((user_after - expect_user).abs() <= 2);
+        assert!((lp_after - expect_lp).abs() <= 2);
+    }
+
+    #[test]
+    fn user_actions_require_authorization_and_self_liquidation_fails() {
+        let f = setup();
+        f.pool.supply(&f.user, &Asset::Xlm, &(1_000 * ONE_XLM));
+        f.pool.set_collateral(&f.user, &Asset::Xlm, &true);
+        f.pool.borrow(&f.user, &(500 * ONE_USDC));
+
+        // No mocked auth: every user action must fail.
+        f.env.mock_auths(&[]);
+        assert!(f.pool.try_supply(&f.user, &Asset::Xlm, &ONE_XLM).is_err());
+        assert!(f.pool.try_withdraw(&f.user, &Asset::Xlm, &ONE_XLM).is_err());
+        assert!(f.pool.try_borrow(&f.user, &ONE_USDC).is_err());
+        assert!(f.pool.try_repay(&f.user, &ONE_USDC).is_err());
+        assert!(f.pool.try_set_collateral(&f.user, &Asset::Xlm, &false).is_err());
+        f.env.mock_all_auths();
+
+        // An unhealthy user cannot liquidate their own account.
+        let drop = xlm_price("0.50");
+        f.oracle.set(&drop, &drop, &1_000_030_000, &1_000_060_000);
+        assert!(f.pool.health(&f.user) < INDEX_SCALE);
+        assert!(f.pool.try_liquidate(&f.user, &f.user, &ONE_USDC).is_err());
     }
 
     #[test]
