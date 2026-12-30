@@ -1,0 +1,19 @@
+{
+  "network": "testnet",
+  "chainId": "Test SDF Network ; September 2015",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "horizonUrl": "https://horizon-testnet.stellar.org",
+  "admin": "GCCANLQVWWOUPAUNKCCBMFQWCBJ7W5Z65KB47FJHHMNK6ZRTUBZE7VXW",
+  "contracts": {
+    "LendingPool": "CAJQELXZEWFHICIFCE7O5P7E375QGD5TFUZXADXV7WJ7QTPDI4S34TKZ",
+    "LedgerVmPriceConsumer": "CA2OE3AHOD3H5OYHA7Z7HMWNT74UFEUBJKWJV2SIWBDKY62LQPLREQLE",
+    "LedgerVmVerifier": "CACIYXDY3GE5LRLNF3YF2BUCZLNSU2H3XE4PMZCEKVJLAZFKZ6LOP6GU",
+    "XLM_SAC": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "USDC_SAC": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+  },
+  "assets": {
+    "XLM": { "type": "native", "decimals": 7 },
+    "USDC": { "type": "credit_alphanum4", "code": "USDC", "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", "decimals": 7 }
+  },
+  "deployedAt": "2026-12-29T07:05:53Z"
+}
