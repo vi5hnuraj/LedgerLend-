@@ -2,7 +2,7 @@
 
 **Tagline:** *Supply. Borrow. Prove the price.*
 
-LedgerLend is a **Zona/Peridot-style lending and borrowing market built on Stellar**, with one twist that neither of them has: the XLM/USDC price used to value your collateral is not taken from a trusted server — it is calculated and **cryptographically proven** by **[LedgerVM](https://github.com/aagneye/ledgerVM)**, a zero-knowledge verifiable price oracle for Stellar.
+LedgerLend is a **lending and borrowing market built on Stellar**. The XLM/USDC price used to value your collateral is not taken from a trusted server — it is calculated and **cryptographically proven** by **[LedgerVM](https://github.com/aagneye/ledgerVM)**, a zero-knowledge verifiable price oracle for Stellar.
 
 You connect a Stellar wallet, supply XLM or USDC, enable collateral, borrow USDC against it, repay, withdraw, trade on the Stellar DEX, and watch your health factor — while the price behind every one of those decisions is verifiable on-chain.
 
@@ -167,5 +167,4 @@ npm run verify    # contract tests + backend syntax check + frontend build
 
 - **LedgerLend** — MIT License, see [LICENSE](LICENSE).
 - **LedgerVM** — [github.com/aagneye/ledgerVM](https://github.com/aagneye/ledgerVM), Apache-2.0. Proof artifact JSON files in `backend/data/proofs/` are copied from LedgerVM for the proof explorer.
-- Product shape inspired by **[Zona](https://github.com/zona-hk/zona-public)** and **[Peridot](https://github.com/PeridotFinance/PeridotV2-Robinhood)** — lending, borrowing and a DEX ticket — re-implemented for Stellar with a verifiable oracle.
 - Stellar, Soroban, Freighter and LedgerVM are the property of their respective owners.

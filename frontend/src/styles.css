@@ -1753,7 +1753,7 @@ input:focus { outline: none; border-color: var(--accent-2); }
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   TRADE WORKSPACE — chart · order book · tape · ticket (Zona-style)
+   TRADE WORKSPACE — chart · order book · tape · ticket
    ══════════════════════════════════════════════════════════════════════ */
 .trade-ws { display: grid; grid-template-columns: minmax(0,1fr) 380px; gap: 16px; align-items: start; }
 @media (max-width: 1120px) { .trade-ws { grid-template-columns: 1fr; } }
@@ -2022,8 +2022,8 @@ input:focus { outline: none; border-color: var(--accent-2); }
   .tw-mobile-bar button.sell { background: rgba(255,95,158,.16); border-color: rgba(255,95,158,.45); color: #fbcfe8; }
 }
 
-/* ── swap workspace (Zona-style) ─────────────────────────────────────── */
-/* One narrow centered column for the card itself — Zona's shape — with the
+/* ── swap workspace ───────────────────────────────────────────────────── */
+/* One narrow centered column for the card itself, with the
    market context dropped below it instead of crowding the side. */
 .sw-page { display: block; }
 .sw-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; max-width: 660px; margin: 0 auto; }
@@ -2043,7 +2043,7 @@ input:focus { outline: none; border-color: var(--accent-2); }
 .sw-slip button { font-size: 11px; font-weight: 800; padding: 5px 11px; border-radius: 999px; background: none; border: none; color: var(--muted); font-family: var(--mono); }
 .sw-slip button.active { background: #fff; color: #1b1138; }
 
-/* Zona/Uniswap form: outlined sell box, filled buy box */
+/* Swap form: outlined sell box, filled buy box */
 .sw-card .tw-box { background: transparent; border: 1px solid rgba(255,255,255,.1); border-radius: 20px; padding: 16px 18px; }
 .sw-card .tw-box:focus-within { border-color: rgba(255,255,255,.25); }
 .sw-card .tw-box.recv { background: rgba(255,255,255,.045); border-color: transparent; }

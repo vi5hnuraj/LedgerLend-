@@ -1,6 +1,6 @@
 # LedgerLend — System Architecture
 
-LedgerLend is a Stellar-native DeFi lending platform that values collateral with **LedgerVM**, a zero-knowledge verifiable price oracle. It pairs a Zona/Peridot-style lending market with a Stellar DEX trade ticket, and makes the price behind every decision independently checkable.
+LedgerLend is a Stellar-native DeFi lending platform that values collateral with **LedgerVM**, a zero-knowledge verifiable price oracle. It combines a lending market with a Stellar DEX trade ticket, and makes the price behind every decision independently checkable.
 
 ```mermaid
 flowchart TB
@@ -95,7 +95,7 @@ Actions: `supply`, `withdraw`, `collateral`, `borrow`, `repay`, `liquidate`, `tr
 ### 1.4 Frontend (`frontend/`)
 Vite + React single-page app in the LedgerLend design system.
 
-- `/trade` — **Zona-style trade workspace**: candlestick chart with timeframes, live order book with depth bars, recent trades, buy/sell ticket with quote + slippage + review modal, and tabs for positions and trade history. Settles as a real Stellar DEX path payment.
+- `/trade` — **trade workspace**: candlestick chart with timeframes, live order book with depth bars, recent trades, buy/sell ticket with quote + slippage + review modal, and tabs for positions and trade history. Settles as a real Stellar DEX path payment.
 - `/lend` — market table (XLM, USDC) and action panel (Supply / Withdraw / Borrow / Repay, collateral toggle, faucet). `/lend/xlm` and `/lend/usdc` show asset detail.
 - `/positions` — net worth, health factor, collateral value, borrowing power, liquidation price and the live liquidation-risk monitor.
 - `/activity` — filterable history of everything you submitted through LedgerLend, with real Stellar transaction hashes.

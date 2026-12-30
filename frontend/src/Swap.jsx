@@ -8,7 +8,7 @@ const SLIPPAGE_OPTIONS = [10, 50, 100]; // bps
 const PCT_CHIPS = [25, 50, 75, 100];
 const ASSETS = ["XLM", "USDC"];
 
-/* ── Zona-style swap workspace ─────────────────────────────────────────── */
+/* ── swap workspace ────────────────────────────────────────────────────── */
 export default function Swap({ wallet, markets, account, onToast, refresh }) {
   const [from, setFrom] = useState("XLM");
   const [amount, setAmount] = useState("");
@@ -222,7 +222,7 @@ export default function Swap({ wallet, markets, account, onToast, refresh }) {
             {ctaLabel()}
           </button>
 
-          {/* Zona-style meta line: rate left, slippage right */}
+          {/* Rate on the left, slippage on the right */}
           <div className="sw-meta">
             <span className="rate">
               {quote
