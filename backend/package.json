@@ -1,0 +1,20 @@
+{
+  "name": "ledgerlend-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LedgerLend backend — Stellar lending API, LedgerVM proof explorer and verified price feed",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vi5hnuraj/LedgerLend-.git"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node src/index.js"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0",
+    "dotenv": "^18.0.8"
+  }
+}
