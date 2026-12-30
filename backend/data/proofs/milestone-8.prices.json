@@ -1,0 +1,112 @@
+{
+  "schema_version": 2,
+  "network_id": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+  "quorum_set_hash": "59d361aef699a1ca165dfcea7ebdedf8f9889c35cf76b35cfcb173cd72a2d669",
+  "checkpoint_id": "e5920a8ab928ef87784f1acb228c54ff082e9dda319433f4153b9231be202b83",
+  "start_ledger": 6497651,
+  "end_ledger": 6497662,
+  "base": "native",
+  "quote": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "twap_start_ms": "1798511936573",
+  "twap_end_ms": "1798511971573",
+  "trade_count": 10,
+  "base_volume": "76461770071",
+  "quote_volume": "119726450439",
+  "twap": "156592268940953",
+  "vwap": "156583414597681",
+  "decimals": 14,
+  "journal": "00000002cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd47259d361aef699a1ca165dfcea7ebdedf8f9889c35cf76b35cfcb173cd72a2d669e5920a8ab928ef87784f1acb228c54ff082e9dda319433f4153b9231be202b83006325730063257e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001555344430000000000000000423e7d05f2ecafbfec192b215a3f1be96aedb8d8e70254abe3413e0207de56b2000001a2bfaa443d000001a2bfaaccf50000000a000000000000000000000011cd7a055700000000000000000000001be040a707000000000000000000008e6b7a909699000000000000000000008e696ace08310000000e",
+  "journal_digest": "1ce608b6b9d36e1ed2c477c4b0d1771cbc3bac7e27b740125718b3754075cd6e",
+  "trades": [
+    {
+      "ledger": 6497655,
+      "transaction": 4,
+      "operation": 1,
+      "fill": 0,
+      "base_amount": "1000000000",
+      "quote_amount": "1565955904",
+      "base_sold": false
+    },
+    {
+      "ledger": 6497659,
+      "transaction": 5,
+      "operation": 3,
+      "fill": 0,
+      "base_amount": "63858829",
+      "quote_amount": "100000000",
+      "base_sold": false
+    },
+    {
+      "ledger": 6497660,
+      "transaction": 2,
+      "operation": 1,
+      "fill": 0,
+      "base_amount": "1000000000",
+      "quote_amount": "1565952466",
+      "base_sold": false
+    },
+    {
+      "ledger": 6497660,
+      "transaction": 3,
+      "operation": 1,
+      "fill": 0,
+      "base_amount": "1000000000",
+      "quote_amount": "1565949235",
+      "base_sold": false
+    },
+    {
+      "ledger": 6497660,
+      "transaction": 4,
+      "operation": 3,
+      "fill": 0,
+      "base_amount": "63859101",
+      "quote_amount": "100000000",
+      "base_sold": false
+    },
+    {
+      "ledger": 6497660,
+      "transaction": 9,
+      "operation": 2,
+      "fill": 0,
+      "base_amount": "68334052141",
+      "quote_amount": "107000000000",
+      "base_sold": false
+    },
+    {
+      "ledger": 6497662,
+      "transaction": 9,
+      "operation": 1,
+      "fill": 0,
+      "base_amount": "2000000000",
+      "quote_amount": "3131446828",
+      "base_sold": false
+    },
+    {
+      "ledger": 6497662,
+      "transaction": 12,
+      "operation": 1,
+      "fill": 0,
+      "base_amount": "1000000000",
+      "quote_amount": "1565718566",
+      "base_sold": false
+    },
+    {
+      "ledger": 6497662,
+      "transaction": 14,
+      "operation": 1,
+      "fill": 0,
+      "base_amount": "1000000000",
+      "quote_amount": "1565715335",
+      "base_sold": false
+    },
+    {
+      "ledger": 6497662,
+      "transaction": 17,
+      "operation": 1,
+      "fill": 0,
+      "base_amount": "1000000000",
+      "quote_amount": "1565712105",
+      "base_sold": false
+    }
+  ]
+}
