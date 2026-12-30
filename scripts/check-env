@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "============================================="
+echo "   LedgerLend Environment & Toolchain Check       "
+echo "============================================="
+
+# 1. Node version
+echo "[1/5] Checking Node.js version..."
+NODE_VERSION=$(node -v 2>/dev/null || echo "none")
+if [[ "$NODE_VERSION" == "none" ]]; then
+  echo "  [FAIL] Node.js is not installed."
+  exit 1
+fi
+echo "  [OK] Node.js version: $NODE_VERSION"
+
+# 2. Subpackage dependencies
+echo "[2/5] Checking dependency directories..."
+for dir in backend frontend; do
+  if [[ -d "$dir/node_modules" ]]; then
+    echo "  [OK] $dir/node_modules present"
+  else
+    echo "  [WARN] $dir/node_modules missing. Run 'cd $dir && npm install'"
+  fi
+done
+
+# 3. Contract toolchain (optional for running the app)
+echo "[3/5] Checking contract toolchain..."
+if command -v cargo >/dev/null 2>&1; then
+  echo "  [OK] cargo: $(cargo --version)"
+else
+  echo "  [WARN] cargo not found (needed only to build/test contracts)"
+fi
+if command -v stellar >/dev/null 2>&1; then
+  echo "  [OK] stellar CLI: $(stellar version 2>/dev/null | head -1)"
+else
+  echo "  [WARN] stellar CLI not found (needed to build/deploy contracts)"
+fi
+
+# 4. Configuration files
+echo "[4/5] Checking configuration files..."
+if [[ -f "backend/.env" ]]; then
+  echo "  [OK] backend/.env found"
+else
+  echo "  [WARN] backend/.env not found. Copy backend/.env.example to backend/.env"
+fi
+if [[ -f "contracts/deployments/testnet.json" ]]; then
+  echo "  [OK] contracts/deployments/testnet.json found"
+else
+  echo "  [WARN] Deployment file missing!"
+fi
+
+# 5. Stellar Testnet RPC connectivity
+echo "[5/5] Probing Soroban Testnet RPC..."
+RPC_URL="${SOROBAN_RPC_URL:-https://soroban-testnet.stellar.org}"
+if curl -s -m 10 -X POST -H "Content-Type: application/json" \
+  --data '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' "$RPC_URL" | grep -q '"status":"healthy"'; then
+  echo "  [OK] Soroban Testnet RPC reachable ($RPC_URL)"
+else
+  echo "  [WARN] Could not reach Soroban Testnet RPC ($RPC_URL)"
+fi
+
+echo "============================================="
+echo "   Environment check complete.               "
+echo "============================================="
