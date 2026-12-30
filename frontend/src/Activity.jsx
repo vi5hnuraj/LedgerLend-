@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getHistory } from "./api.js";
 import { fmtToken, shortHash, timeAgo, fmtDate, short } from "./format.js";
 import AssetIcon from "./AssetIcon.jsx";
+import { EXPLORER } from "./config.js";
 
 const TYPES = ["all", "supply", "withdraw", "borrow", "repay", "collateral", "trustline", "trade", "faucet", "liquidate"];
 
@@ -115,14 +116,14 @@ export default function Activity({ wallet, onToast, refreshKey }) {
                   </div>
                   <div className="l2">
                     <span>{fmtDate(t.ts)}</span>
-                    <span>                    {timeAgo(t.ts)} · <a href={t.hash.startsWith("http") ? t.hash : `https://stellar.expert/tx/${t.hash}`} target="_blank" rel="noreferrer">explorer</a></span>
+                    <span>                    {timeAgo(t.ts)} · <a href={t.hash.startsWith("http") ? t.hash : `${EXPLORER}/tx/${t.hash}`} target="_blank" rel="noreferrer">explorer</a></span>
                     <span className="mono" title={t.hash}>
-                    <a href={t.hash.startsWith("http") ? t.hash : `https://stellar.expert/tx/${t.hash}`} target="_blank" rel="noreferrer">
+                    <a href={t.hash.startsWith("http") ? t.hash : `${EXPLORER}/tx/${t.hash}`} target="_blank" rel="noreferrer">
                       tx {shortHash(t.hash)}
                     </a>
                   </span>
                     <span className="mono">#{t.id}</span>
-                    <a href={t.hash.startsWith("http") ? t.hash : `https://stellar.expert/tx/${t.hash}`} target="_blank" rel="noreferrer" style={{ marginLeft: 8, fontSize: 11 }}>Explorer</a>
+                    <a href={t.hash.startsWith("http") ? t.hash : `${EXPLORER}/tx/${t.hash}`} target="_blank" rel="noreferrer" style={{ marginLeft: 8, fontSize: 11 }}>Explorer</a>
                   </div>
                 </div>
                 <div className={`pnl ${t.type === "borrow" || t.type === "withdraw" ? "neg" : "pos"}`}>

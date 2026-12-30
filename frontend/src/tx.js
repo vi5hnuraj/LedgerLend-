@@ -13,7 +13,24 @@ function friendlySignError(msg) {
 // Execute an action on the backend. Mode is "demo" (the backend signs with the
 // demo key) or any wallet mode (the connected wallet signs here in the browser
 // through Stellar Wallets Kit). Returns { ok, hash, status, error? }.
-export async function executeAction({ user, mode, action, walletId, ...rest }) {
+const RETRY_DELAY_MS = 2500;
+
+// A failed Soroban transaction changes no state. Right after a previous step
+// confirms, a multi-step flow (supply -> borrow -> swap) can briefly see stale
+// RPC state and fail on chain, so retry that error once after a short pause.
+const isTransientTxFailure = (msg) => /Transaction failed on chain .*No state changed/i.test(msg || "");
+
+export async function executeAction(params) {
+  let last = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    last = await executeActionOnce(params);
+    if (last.ok || !isTransientTxFailure(last.error)) return last;
+    if (attempt === 0) await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+  }
+  return last;
+}
+
+async function executeActionOnce({ user, mode, action, walletId, ...rest }) {
   let prep;
   try {
     prep = await prepareAction({ user, mode, action, ...rest });

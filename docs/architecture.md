@@ -19,7 +19,7 @@ flowchart TB
     end
 
     subgraph Stellar["Stellar Testnet"]
-        POOL["LedgerLend LendingPool (Soroban)\nCAJQELXZ…34TKZ"]
+        POOL["LedgerLend LendingPool (Soroban)\nCAHDDD47…ANJW"]
         PRICE["LedgerVM Price Contract (Soroban)\nCA2OE3AH…EQLE"]
         VER["LedgerVM Groth16 Verifier\nCACIYXDY…P6GU"]
         SAC["XLM SAC / USDC SAC"]

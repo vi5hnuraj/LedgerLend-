@@ -30,7 +30,7 @@
 
 ## 5. Honest Limitations (Read Before Judging Security)
 
-- **The deployed contract was built from an earlier source revision.** The liquidation cap and the no-debt withdraw fix were added to the repository and tested with Soroban unit tests. The contract deployed on testnet (`contracts/deployments/testnet.json`) was not redeployed in this pass, so its on-chain behaviour still matches the older build.
+- **Deployed build matches this source.** The testnet pool `CAHDDD47ICAXNEDNUSWCPA3RGE2L5ZHM6YYSQ4ZXO3KTV53T26XYANJW` was redeployed on 2026-12-30 (deploy tx `1f8a75abb111a36c0428e0f8c54873599d636b78555f8c5d2871d0ebbd97b13b`). It includes the liquidation repayment cap, the enabled-collateral-only seizure rule and the no-debt withdraw fix. It is still unaudited and testnet only.
 - **The Activity feed is a local log, not a ledger of record.** `backend/data/txlog.json` stores the hashes of transactions submitted through LedgerLend so the UI can list them. Balances, positions and health are always read from the deployed pool contract; deleting that file changes nothing on-chain. Do not treat it as a production lending protocol.
 - **Proof explorer checks are local.** The browser/backend checks journal digest, selector, image ID, schema and limits. Full Groth16 verification happens only in LedgerVM's verifier contract.
 - **Testnet only.** No audits have been performed. Not financial advice, not production ready.

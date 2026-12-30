@@ -483,7 +483,23 @@ export async function readCandles(intervalSec, target = 160) {
 
   const rows = tradeStore.rows.filter((r) => r.ts >= cutoff);
 
-  if (rows.length === 0) return { interval: sec, candles: [], trades: 0, dropped: 0 };
+  const emptyQuality = {
+    windowTrades: 0,
+    usedTrades: 0,
+    oddPrintsFiltered: 0,
+    levelFiltered: 0,
+    spikeFiltered: 0,
+    extremeWickPrints: 0,
+    wickClippedCandles: 0,
+    wickTolerancePct: Number((wickTolerance(sec) * 100).toFixed(2)),
+    levelTolerancePct: 10,
+    spikeTolerancePct: 6,
+    levelWindow: 101,
+    levelRerun: 150,
+  };
+  if (rows.length === 0) {
+    return { interval: sec, candles: [], trades: 0, dropped: 0, trimmed: 0, dataQuality: emptyQuality, from: null, to: null };
+  }
 
   // Testnet order flow contains stray prints far from the market — a burst of
   // fills at 0.7x the real price, or a single print 8% off the tape. They are
@@ -578,25 +594,35 @@ export async function readCandles(intervalSec, target = 160) {
   }
 
   const good = kept.length >= 2 ? kept : rows;
+  const usedFallback = good === rows;
   // Counted once at the end so prints accepted by a level shift are never
-  // double-counted as dropped.
-  const dropped = good === rows ? 0 : rows.length - kept.length;
+  // double-counted as dropped. The two filters are reported separately so
+  // the UI can explain exactly what each one removed.
+  const dropped = usedFallback ? 0 : rows.length - kept.length;
+  const levelFiltered = usedFallback ? 0 : rows.length - leveled.length;
+  const spikeFiltered = usedFallback ? 0 : leveled.length - kept.length;
 
   good.sort((a, b) => a.ts - b.ts);
 
+  // Genuine OHLCV from the accepted fills. These values are never rewritten.
   const candles = aggregateCandles(good, sec);
 
-  // Pass 4 — wick trim. A market order walking the thin testnet book can
-  // genuinely fill 9% away from its bucket's level. The trade is real: it
-  // stays in the candle's body and in volume. But a single such print sets
-  // the chart's high/low, stretches the whole price scale across the window,
-  // and every other candle flattens into a line. So high/low may only come
-  // from prints near the bucket's own median; open/close are never touched.
-  const { candles: trimmedCandles, trimmed } = trimExtremeWicks(candles, sec);
+  // Pass 4 — wick display bounds. A market order walking the thin testnet book
+  // can genuinely fill 9% away from its bucket's level. The trade is real: it
+  // stays in the candle's body, in volume and in the real high/low sent to the
+  // client. For the chart only, wicks are clipped to nearby prints so one fill
+  // cannot flatten every other candle. The clipped bounds are returned as
+  // plotHigh/plotLow and the real high/low stay in high/low, so nothing is
+  // changed silently.
+  const plotInput = candles.map((c) => ({ ...c, prices: c.prices.slice() }));
+  const { candles: plotCandles, trimmed } = trimExtremeWicks(plotInput, sec);
+  let wickClippedCandles = 0;
   const round = (v) => Number(v.toFixed(6));
-  return {
-    interval: sec,
-    candles: trimmedCandles.map((c) => ({
+  const outCandles = candles.map((c, i) => {
+    const p = plotCandles[i];
+    const clipped = (p.wickTrimmed || 0) > 0;
+    if (clipped) wickClippedCandles += 1;
+    return {
       time: c.time,
       open: round(c.open),
       high: round(c.high),
@@ -604,12 +630,33 @@ export async function readCandles(intervalSec, target = 160) {
       close: round(c.close),
       volume: round(c.volume),
       trades: c.n,
-    })),
+      plotHigh: round(p.high),
+      plotLow: round(p.low),
+      wickTrimmed: p.wickTrimmed || 0,
+    };
+  });
+  return {
+    interval: sec,
+    candles: outCandles,
     trades: good.length,
     dropped,
     trimmed,
-    from: trimmedCandles[0]?.time ?? null,
-    to: trimmedCandles[trimmedCandles.length - 1]?.time ?? null,
+    dataQuality: {
+      windowTrades: rows.length,
+      usedTrades: good.length,
+      oddPrintsFiltered: dropped,
+      levelFiltered,
+      spikeFiltered,
+      extremeWickPrints: trimmed,
+      wickClippedCandles,
+      wickTolerancePct: Number((wickTolerance(sec) * 100).toFixed(2)),
+      levelTolerancePct: LEVEL_TOL * 100,
+      spikeTolerancePct: SPIKE_TOL * 100,
+      levelWindow: LEVEL_K,
+      levelRerun: LEVEL_RERUN,
+    },
+    from: outCandles[0]?.time ?? null,
+    to: outCandles[outCandles.length - 1]?.time ?? null,
   };
 }
 
@@ -621,12 +668,21 @@ export async function readCandles(intervalSec, target = 160) {
 /// Outlier prints are handled by the level/spike filters upstream and by
 /// trimExtremeWicks downstream, not by rewriting these numbers.
 /// Pure function.
+/// Start of the candle bucket that contains `tsMs` for an interval of `sec`
+/// seconds. All intervals use plain epoch-aligned buckets so that
+/// bar.time % sec === 0 holds — a clean, verifiable invariant for every
+/// timeframe. Pure function.
+export function bucketStart(tsMs, sec) {
+  const s = Math.max(60, Math.floor(Number(sec) || 300));
+  return Math.floor(tsMs / 1000 / s) * s;
+}
+
 export function aggregateCandles(rows, sec) {
   const buckets = new Map();
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     const price = r.price;
-    const t = Math.floor(r.ts / 1000 / sec) * sec;
+    const t = bucketStart(r.ts, sec);
     const b = buckets.get(t);
     if (!b) {
       buckets.set(t, { time: t, open: price, high: price, low: price, close: price, volume: r.amount, n: 1, prices: [price] });
@@ -646,11 +702,15 @@ export function aggregateCandles(rows, sec) {
 /// `tolerance` widens with the bar size: an isolated 3% print is noise on a
 /// 15m bar but a normal week on a 1W bar. Only prints are dropped from the
 /// range — bodies and volume are untouched. Pure function.
+export function wickTolerance(sec, tolerance) {
+  return tolerance ?? (sec >= 604800 ? 0.25 : sec >= 86400 ? 0.15 : sec >= 3600 ? 0.06 : 0.03);
+}
+
 export function trimExtremeWicks(candles, sec, tolerance) {
-  const tol = tolerance
-    ?? (sec >= 604800 ? 0.25 : sec >= 86400 ? 0.15 : sec >= 3600 ? 0.06 : 0.03);
+  const tol = wickTolerance(sec, tolerance);
   let trimmed = 0;
   for (const c of candles) {
+    c.wickTrimmed = 0;
     if (!c.prices || c.prices.length < 3) continue; // sparse bar: nothing to judge
     const s = c.prices.slice().sort((a, b) => a - b);
     const med = s[s.length >> 1];
@@ -669,9 +729,58 @@ export function trimExtremeWicks(candles, sec, tolerance) {
     if (!Number.isFinite(inHi) || outside === 0) continue; // clean bar
     c.high = Math.max(c.open, c.close, inHi);
     c.low = Math.min(c.open, c.close, inLo);
+    c.wickTrimmed = outside;
     trimmed += outside;
   }
   return { candles, trimmed };
+}
+
+/// Real 24-hour XLM/USDC DEX statistics from Horizon fills in the trade store.
+/// This is market data only — it never uses the LedgerVM proof window.
+export async function readMarketStats24h() {
+  const cutoff = Date.now() - 24 * 3600 * 1000;
+  await refreshNewestTrades();
+  let oldest = tradeStore.rows[0];
+  if (!tradeStore.done && (!oldest || oldest.ts > cutoff)) {
+    await drainTradeStore({ pages: 12, ms: 5000 });
+    oldest = tradeStore.rows[0];
+  }
+  keepDrainingTradeStore();
+
+  let volumeBase = 0;
+  let volumeQuote = 0;
+  let trades = 0;
+  let high = null;
+  let low = null;
+  let first = null;
+  let last = null;
+  for (const r of tradeStore.rows) {
+    if (r.ts < cutoff) continue;
+    volumeBase += r.amount;
+    volumeQuote += r.amount * r.price;
+    trades += 1;
+    if (high == null || r.price > high) high = r.price;
+    if (low == null || r.price < low) low = r.price;
+    if (!first) first = r;
+    last = r;
+  }
+  const windowComplete = tradeStore.done || Boolean(oldest && oldest.ts <= cutoff);
+  return {
+    windowHours: 24,
+    windowComplete,
+    trades,
+    volumeBase,
+    volumeQuote,
+    high,
+    low,
+    last: last?.price ?? null,
+    lastTs: last?.ts ?? null,
+    first: first?.price ?? null,
+    from: first?.ts ?? null,
+    to: last?.ts ?? null,
+    changePct: first && last && first.price > 0 ? ((last.price - first.price) / first.price) * 100 : null,
+    source: "horizon",
+  };
 }
 
 /// Quote a strict-send swap: side "buy" = spend USDC for XLM; "sell" = spend XLM for USDC.

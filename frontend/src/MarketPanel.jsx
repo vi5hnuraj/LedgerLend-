@@ -100,9 +100,10 @@ export default function MarketPanel({ book, trades = [], refPrice = 0, error = n
             <b className={last != null && bestBid != null && last >= bestBid ? "up" : "down"}>
               {last != null ? fmtUsd(last, 4) : "—"}
             </b>
-            <span className="spread">
+            <span className={`spread ${spread != null && bestAsk && (spread / bestAsk) * 100 >= 2 ? "wide" : ""}`}>
               Spread {spread != null ? fmtUsd(spread, 4) : "—"}
-              {spread != null && bestAsk ? ` · ${((spread / bestAsk) * 100).toFixed(2)}%` : ""}
+              {spread != null && bestAsk ? ` · ${((spread / bestAsk) * 100).toFixed(2)}% of best ask` : ""}
+              {spread != null && bestAsk && (spread / bestAsk) * 100 >= 2 && <em className="wide-flag"> · wide</em>}
             </span>
           </div>
 

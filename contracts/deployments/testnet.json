@@ -5,15 +5,25 @@
   "horizonUrl": "https://horizon-testnet.stellar.org",
   "admin": "GCCANLQVWWOUPAUNKCCBMFQWCBJ7W5Z65KB47FJHHMNK6ZRTUBZE7VXW",
   "contracts": {
-    "LendingPool": "CAJQELXZEWFHICIFCE7O5P7E375QGD5TFUZXADXV7WJ7QTPDI4S34TKZ",
+    "LendingPool": "CAHDDD47ICAXNEDNUSWCPA3RGE2L5ZHM6YYSQ4ZXO3KTV53T26XYANJW",
     "LedgerVmPriceConsumer": "CA2OE3AHOD3H5OYHA7Z7HMWNT74UFEUBJKWJV2SIWBDKY62LQPLREQLE",
     "LedgerVmVerifier": "CACIYXDY3GE5LRLNF3YF2BUCZLNSU2H3XE4PMZCEKVJLAZFKZ6LOP6GU",
     "XLM_SAC": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
     "USDC_SAC": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
   },
   "assets": {
-    "XLM": { "type": "native", "decimals": 7 },
-    "USDC": { "type": "credit_alphanum4", "code": "USDC", "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", "decimals": 7 }
+    "XLM": {
+      "type": "native",
+      "decimals": 7
+    },
+    "USDC": {
+      "type": "credit_alphanum4",
+      "code": "USDC",
+      "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "decimals": 7
+    }
   },
-  "deployedAt": "2026-12-29T07:05:53Z"
+  "deployedAt": "2026-12-30T13:21:42Z",
+  "lendingPoolDeployTx": "1f8a75abb111a36c0428e0f8c54873599d636b78555f8c5d2871d0ebbd97b13b",
+  "lendingPoolWasmHash": "ad17a7b6c325e7c28294f3d5bc1585ca52256afdac710081778b1c653e5a9946"
 }

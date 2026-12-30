@@ -10,6 +10,7 @@ import {
   fundWithFriendbot,
   readOrderBook,
   readRecentTrades,
+  readMarketStats24h,
   readCandles,
   quoteSwap,
   submitTx,
@@ -266,10 +267,11 @@ async function handle(req, res, url) {
   // ── trade (Stellar DEX) ─────────────────────────────────────────────────
   if (route === "GET /api/trade/market") {
     try {
-      const [price, book, trades] = await Promise.all([
+      const [price, book, trades, stats24h] = await Promise.all([
         getPrice(),
         readOrderBook(12),
         readRecentTrades(20),
+        readMarketStats24h(),
       ]);
       const bestBid = book.bids[0]?.price ?? null;
       const bestAsk = book.asks[0]?.price ?? null;
@@ -279,6 +281,7 @@ async function handle(req, res, url) {
         quote: "USDC",
         venue: "Stellar DEX (testnet order book)",
         price: priceView(price),
+        stats24h,
         book: {
           bids: book.bids.slice(0, 8),
           asks: book.asks.slice(0, 8),

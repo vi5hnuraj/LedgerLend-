@@ -1,5 +1,5 @@
 // Seed the LedgerLend lending pool and demo account with REAL Stellar testnet assets.
-// Uses the admin key from `stellar keys show ledgerlend-admin` (env ADMIN_SECRET overrides).
+// Uses the admin key from `stellar keys show eqora-admin` (env ADMIN_SECRET overrides).
 // Run: ADMIN_SECRET=S... node backend/scripts/seed-testnet.mjs   (or npm run seed)
 import crypto from "node:crypto";
 import {
@@ -19,7 +19,7 @@ import {
 const NETWORK = "Test SDF Network ; September 2015";
 const HORIZON = process.env.HORIZON_URL || "https://horizon-testnet.stellar.org";
 const RPC = process.env.SOROBAN_RPC_URL || "https://soroban-testnet.stellar.org";
-const POOL = process.env.POOL || "CAJQELXZEWFHICIFCE7O5P7E375QGD5TFUZXADXV7WJ7QTPDI4S34TKZ";
+const POOL = process.env.POOL || "CAHDDD47ICAXNEDNUSWCPA3RGE2L5ZHM6YYSQ4ZXO3KTV53T26XYANJW";
 const USDC_ISSUER = process.env.USDC_ISSUER || "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 const DEMO_SEED = "eqora-demo-account-v1";
 
@@ -33,14 +33,20 @@ function deriveDemo() {
 
 async function getAdminSecret() {
   if (process.env.ADMIN_SECRET) return process.env.ADMIN_SECRET;
-  // Try the Stellar CLI key store (local dev only).
-  try {
-    const { execSync } = await import("node:child_process");
-    const out = execSync("stellar keys show ledgerlend-admin", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    const m = out.match(/S[A-Z2-7]{55}/);
-    if (m) return m[0];
-  } catch { /* fall through */ }
-  throw new Error("Set ADMIN_SECRET env var (stellar keys show ledgerlend-admin)");
+  // Try the Stellar CLI key store (local dev only). The existing testnet key
+  // is named eqora-admin; ledgerlend-admin is accepted as an alias name.
+  const names = process.env.ADMIN_KEY_NAME
+    ? [process.env.ADMIN_KEY_NAME]
+    : ["ledgerlend-admin", "eqora-admin"];
+  const { execSync } = await import("node:child_process");
+  for (const name of names) {
+    try {
+      const out = execSync(`stellar keys show ${name}`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      const m = out.match(/S[A-Z2-7]{55}/);
+      if (m) return m[0];
+    } catch { /* try the next key name */ }
+  }
+  throw new Error("Set ADMIN_SECRET env var, or add a Stellar CLI key named ledgerlend-admin or eqora-admin");
 }
 
 const adminSecret = await getAdminSecret();
@@ -203,14 +209,15 @@ async function main() {
       .addOperation(new Contract(POOL).call("reserves"))
       .setTimeout(60).build()
   );
-  console.log("reserves:", JSON.stringify(scValToNative(r.result.retval)));
+  const jsonSafe = (v) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x));
+  console.log("reserves:", jsonSafe(scValToNative(r.result.retval)));
   try {
     const a = await rpcServer.simulateTransaction(
       new TransactionBuilder(await loadAccount(adminPub), { fee: "100", networkPassphrase: NETWORK })
         .addOperation(new Contract(POOL).call("account", new Address(demoPub).toScVal()))
         .setTimeout(60).build()
     );
-    console.log("demo account:", JSON.stringify(scValToNative(a.result.retval)));
+    console.log("demo account:", jsonSafe(scValToNative(a.result.retval)));
   } catch (e) { console.log("demo account read failed:", e.message); }
 }
 

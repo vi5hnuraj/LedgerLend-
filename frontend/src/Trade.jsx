@@ -153,8 +153,17 @@ function CandleChart({ candles, intervalKey, sec, onPickPrice }) {
       vol.setData([]);
       return;
     }
+    // Chart wicks use the *clipped* bounds (plotHigh/plotLow) so one extreme
+    // fill cannot flatten every other candle. Real high/low are kept in the
+    // data and shown in the legend / stats, so nothing is silently changed.
     series.setData(
-      candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }))
+      candles.map((c) => ({
+        time: c.time,
+        open: c.open,
+        high: c.plotHigh ?? c.high,
+        low: c.plotLow ?? c.low,
+        close: c.close,
+      }))
     );
     vol.setData(
       candles.map((c) => ({
@@ -208,6 +217,11 @@ function CandleChart({ candles, intervalKey, sec, onPickPrice }) {
             <span className={up ? "up" : "down"}>{fmtPx(bar.high)}</span>
             <span className="k">L</span>
             <span className={up ? "up" : "down"}>{fmtPx(bar.low)}</span>
+            {bar.wickTrimmed > 0 && (
+              <span className="k wick-note" title={`Real high/low kept: ${fmtPx(bar.high)} / ${fmtPx(bar.low)}. ${bar.wickTrimmed} extreme print(s) clipped from the wick only.`}>
+                wick clipped
+              </span>
+            )}
             <span className="k">C</span>
             <span className={up ? "up" : "down"}>{fmtPx(bar.close)}</span>
             <span className={`chg ${up ? "up" : "down"}`}>
@@ -260,6 +274,8 @@ export default function Trade({ wallet, markets, account, config, onToast, refre
   const [candleErr, setCandleErr] = useState(null);
   const [dropped, setDropped] = useState(0);
   const [trimmed, setTrimmed] = useState(0);
+  const [dataQuality, setDataQuality] = useState(null);
+  const [dqOpen, setDqOpen] = useState(false);
   // Price picked by clicking the chart — a reference for the ticket only.
   // LedgerLend submits market orders; there is no limit-order book on the ticket.
   const [chartPrice, setChartPrice] = useState(null);
@@ -273,6 +289,7 @@ export default function Trade({ wallet, markets, account, config, onToast, refre
 
   const price = markets?.price;
   const xlmPrice = Number(price?.price || 0);
+  const stats24h = tradeMarkets?.stats24h || null;
   const reserves = markets?.reserves || [];
 
   const sec = INTERVALS.find((i) => i.key === intervalKey)?.sec ?? 900;
@@ -298,11 +315,13 @@ export default function Trade({ wallet, markets, account, config, onToast, refre
       setCandles(data.candles || []);
       setDropped(data.dropped || 0);
       setTrimmed(data.trimmed || 0);
+      setDataQuality(data.dataQuality || null);
     } catch (e) {
       setCandles([]);
       setCandleErr(e.message);
       setDropped(0);
       setTrimmed(0);
+      setDataQuality(null);
     }
   }, [sec, candleLimit]);
 
@@ -382,6 +401,19 @@ export default function Trade({ wallet, markets, account, config, onToast, refre
   const bestBid = orderBook?.bestBid;
   const bestAsk = orderBook?.bestAsk;
   const spread = bestBid != null && bestAsk != null ? bestAsk - bestBid : null;
+  // Spread % is measured against the mid price, the standard convention:
+  // (ask − bid) / ((ask + bid) / 2) × 100. It stays finite even if the ask side
+  // is empty, and it matches what exchanges report as "spread %".
+  const mid = bestBid != null && bestAsk != null ? (bestBid + bestAsk) / 2 : null;
+  const spreadPct = spread != null && mid > 0 ? (spread / mid) * 100 : null;
+  const bookIsWide = spreadPct != null && spreadPct >= 2;
+  const bookDepth = useMemo(() => {
+    const bids = orderBook?.bids || [];
+    const asks = orderBook?.asks || [];
+    const bidXlm = bids.reduce((s, b) => s + Number(b.amount || 0), 0);
+    const askXlm = asks.reduce((s, a) => s + Number(a.amount || 0), 0);
+    return { bidXlm, askXlm };
+  }, [orderBook]);
 
   const change = useMemo(() => {
     if (!candles?.length) return null;
@@ -619,7 +651,7 @@ export default function Trade({ wallet, markets, account, config, onToast, refre
               </div>
               <div className="spacer" />
               <span className="tw-venue">
-                LedgerVM TWAP {fmtUsd(xlmPrice, 4)} · {price?.tradeCount ?? 0} trades · {price?.journalDigest ? "✓ proof-backed" : "unverified"} · ledgers {price?.startLedger}–{price?.endLedger}
+                {price?.journalDigest ? "✓ proof-backed" : "unverified"} · {candles?.length ?? 0} candles · real DEX trades
               </span>
             </div>
 
@@ -640,23 +672,111 @@ export default function Trade({ wallet, markets, account, config, onToast, refre
               )}
             </div>
 
-            <div className="tw-stats">
-              <div className="tw-stat"><div className="k">Best bid</div><div className="v up">{bestBid != null ? fmtUsd(bestBid, 4) : "—"}</div></div>
-              <div className="tw-stat"><div className="k">Best ask</div><div className="v down">{bestAsk != null ? fmtUsd(bestAsk, 4) : "—"}</div></div>
-              <div className="tw-stat"><div className="k">Spread</div><div className="v">{spread != null ? fmtUsd(spread, 4) : "—"}</div><div className="k">{spread != null && bestAsk ? `${fmtPct((spread / bestAsk) * 100, 1)}%` : ""}</div></div>
-              {spread != null && spread / bestAsk > 0.5 && <div className="tw-stat tw-stat-hint" style={{ fontSize: 10, color: "var(--muted)", marginTop: 4 }}>&nbsp;wide spread (low liquidity)</div>}
-              <div className="tw-stat"><div className="k">24h volume</div><div className="v">{fmtToken(price?.baseVolume ?? 0, 0)} XLM</div><div className="k">{fmtUsd(price?.quoteVolume ?? 0)} USDC</div></div>
-              <div className="tw-stat">
-                <div className="k">DEX vs oracle</div>
-                <div className={`v ${oracleDiff >= 0 ? "up" : "down"}`}>{oracleDiff == null ? "—" : `${oracleDiff >= 0 ? "+" : ""}${fmtPct(oracleDiff, 2)}`}</div>
-                <div className="k">DEX {fmtUsd(displayPrice, 4)} · TWAP {fmtUsd(xlmPrice, 4)}</div>
+            {/* ── market info strip: bid / ask / spread / volume ── */}
+            <div className="tw-mktinfo">
+              <div className="tw-mi">
+                <span className="k">Best bid</span>
+                <span className="v up">{bestBid != null ? fmtUsd(bestBid, 4) : "—"}</span>
               </div>
-              <div className="tw-stat">
-                <div className="k">LedgerVM TWAP {price?.journalDigest ? "· ✓ verified" : "· unverified"}</div>
-                <div className="v">{fmtUsd(xlmPrice, 4)}</div>
-                <div className="k">VWAP {fmtUsd(Number(price?.vwap || 0), 4)} · ledgers {price?.startLedger}–{price?.endLedger}</div>
+              <div className="tw-mi">
+                <span className="k">Best ask</span>
+                <span className="v down">{bestAsk != null ? fmtUsd(bestAsk, 4) : "—"}</span>
               </div>
-              <div className="tw-stat"><div className="k">Candles</div><div className="v">{candles?.length ?? 0}</div><div className="k">{intervalKey} · real DEX trades{dropped ? ` · ${dropped} odd prints filtered` : ""}{trimmed ? ` · ${trimmed} extreme wicks trimmed` : ""}</div></div>
+              <div className={`tw-mi ${bookIsWide ? "wide" : ""}`}>
+                <span className="k">Spread</span>
+                <span className="v">{spread != null ? fmtUsd(spread, 4) : "—"}</span>
+                <span className="sub">
+                  {spreadPct != null ? `${fmtPct(spreadPct, 2)} of mid` : "—"}
+                  {bookIsWide && <em className="wide-flag">wide · low liquidity</em>}
+                </span>
+              </div>
+              <div className="tw-mi">
+                <span className="k">24h volume (DEX)</span>
+                <span className="v">{stats24h?.volumeBase != null ? fmtToken(stats24h.volumeBase, 0) : fmtToken(price?.baseVolume ?? 0, 0)} XLM</span>
+                <span className="sub">{stats24h?.volumeQuote != null ? fmtUsd(stats24h.volumeQuote) : fmtUsd(price?.quoteVolume ?? 0)} USDC · {stats24h?.trades ?? 0} trades</span>
+              </div>
+              <div className="tw-mi">
+                <span className="k">24h high / low</span>
+                <span className="v">{stats24h?.high != null ? fmtUsd(stats24h.high, 4) : "—"} / {stats24h?.low != null ? fmtUsd(stats24h.low, 4) : "—"}</span>
+                <span className="sub">{stats24h?.changePct != null ? `${stats24h.changePct >= 0 ? "+" : ""}${fmtPct(stats24h.changePct, 2)}` : "—"}</span>
+              </div>
+              <div className="tw-mi">
+                <span className="k">Book depth</span>
+                <span className="v">{fmtToken(bookDepth.bidXlm, 0)} / {fmtToken(bookDepth.askXlm, 0)}</span>
+                <span className="sub">XLM bid / ask</span>
+              </div>
+            </div>
+
+            {/* ── LedgerVM oracle card (clearly distinct from DEX market price) ── */}
+            <div className="tw-oracle">
+              <div className="tw-oracle-head">
+                <span className="tw-oracle-title">LedgerVM verified oracle</span>
+                <span className={`tw-oracle-status ${price?.journalDigest ? "verified" : "unverified"}`}>
+                  {price?.journalDigest ? "✓ proof-backed" : "unverified"}
+                </span>
+              </div>
+              <div className="tw-oracle-grid">
+                <div className="tw-og">
+                  <span className="k">TWAP (verified)</span>
+                  <span className="v">{fmtUsd(xlmPrice, 4)}</span>
+                </div>
+                <div className="tw-og">
+                  <span className="k">VWAP</span>
+                  <span className="v">{fmtUsd(Number(price?.vwap || 0), 4)}</span>
+                </div>
+                <div className="tw-og">
+                  <span className="k">DEX market price</span>
+                  <span className="v">{fmtUsd(displayPrice, 4)}</span>
+                </div>
+                <div className="tw-og">
+                  <span className="k">DEX vs oracle</span>
+                  <span className={`v ${oracleDiff == null ? "" : oracleDiff >= 0 ? "up" : "down"}`}>
+                    {oracleDiff == null ? "—" : `${oracleDiff >= 0 ? "+" : ""}${fmtPct(oracleDiff, 2)}`}
+                  </span>
+                </div>
+                <div className="tw-og">
+                  <span className="k">Ledger range</span>
+                  <span className="v mono">{price?.startLedger ?? "—"}–{price?.endLedger ?? "—"}</span>
+                </div>
+                <div className="tw-og">
+                  <span className="k">Proof trades</span>
+                  <span className="v">{price?.tradeCount ?? 0}</span>
+                </div>
+              </div>
+              <div className="tw-oracle-note">
+                DEX market price is the latest Stellar DEX print. LedgerVM TWAP is the proof-verified price over the ledger window above. They are different measurements — do not treat a DEX print as the verified price.
+              </div>
+            </div>
+
+            {/* ── data quality (expandable) ── */}
+            <div className="tw-dq">
+              <button className="tw-dq-toggle" onClick={() => setDqOpen((o) => !o)} aria-expanded={dqOpen}>
+                <span>Data quality</span>
+                <span className="tw-dq-summary">
+                  {dataQuality
+                    ? `${dataQuality.windowTrades} window trades · ${dataQuality.usedTrades} used · ${dataQuality.oddPrintsFiltered} odd prints filtered · ${dataQuality.extremeWickPrints} extreme wicks trimmed · ${dataQuality.wickClippedCandles} candles clipped`
+                    : `${dropped} odd prints filtered · ${trimmed} extreme wicks trimmed`}
+                </span>
+                <span className="tw-dq-caret">{dqOpen ? "▲" : "▼"}</span>
+              </button>
+              {dqOpen && (
+                <div className="tw-dq-body">
+                  {dataQuality ? (
+                    <>
+                      <div className="tw-dq-row"><span className="k">Window trades</span><span className="v">{dataQuality.windowTrades}</span><span className="d">All real Stellar DEX fills inside the requested interval window.</span></div>
+                      <div className="tw-dq-row"><span className="k">Used trades</span><span className="v">{dataQuality.usedTrades}</span><span className="d">Fills that survived the level and spike filters and form the candles.</span></div>
+                      <div className="tw-dq-row"><span className="k">Odd prints filtered</span><span className="v">{dataQuality.oddPrintsFiltered}</span><span className="d">Prints more than {dataQuality.levelTolerancePct}% away from the running {dataQuality.levelWindow}-trade median (re-checked every {dataQuality.levelRerun} trades). Protects against stray fills far from the market.</span></div>
+                      <div className="tw-dq-row"><span className="k">Level filter</span><span className="v">{dataQuality.levelFiltered}</span><span className="d">Removed by the median-distance (level) filter.</span></div>
+                      <div className="tw-dq-row"><span className="k">Spike filter</span><span className="v">{dataQuality.spikeFiltered}</span><span className="d">Removed by the {dataQuality.spikeTolerancePct}% single-print spike filter.</span></div>
+                      <div className="tw-dq-row"><span className="k">Extreme wick prints</span><span className="v">{dataQuality.extremeWickPrints}</span><span className="d">Prints outside the {dataQuality.wickTolerancePct}% wick tolerance; they stay in the body and volume but are excluded from high/low.</span></div>
+                      <div className="tw-dq-row"><span className="k">Wick-clipped candles</span><span className="v">{dataQuality.wickClippedCandles}</span><span className="d">Candles whose displayed wick was clipped to nearby prints. Real high/low are still reported in the legend.</span></div>
+                      <div className="tw-dq-row"><span className="k">Candles</span><span className="v">{candles?.length ?? 0}</span><span className="d">{intervalKey} bars over real DEX trades.</span></div>
+                    </>
+                  ) : (
+                    <div className="tw-dq-row"><span className="d">Data quality details load with the candles.</span></div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

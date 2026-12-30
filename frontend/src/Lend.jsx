@@ -32,7 +32,12 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    if (detailSym) setSelected(detailSym);
+    if (detailSym) {
+      setSelected(detailSym);
+      setTab("supply");
+      setAmount("");
+      setPickerOpen(false);
+    }
   }, [detailSym]);
 
   const price = markets?.price;
@@ -90,8 +95,21 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
     run("borrow", (u) => executeAction({ user: u, mode: wallet.mode || "freighter", walletId: wallet.walletId, action: "borrow", amount }), (r) => `Borrowed ${amount} USDC ✓`);
   const doRepay = () =>
     run("repay", (u) => executeAction({ user: u, mode: wallet.mode || "freighter", walletId: wallet.walletId, action: "repay", amount }), (r) => `Repaid ${amount} USDC ✓`);
-  const doFaucet = () =>
-    run("faucet", (u) => fund(u), (r) => r.ok ? "Funded with real testnet XLM (Friendbot) ✓" : "Already funded or unavailable");
+  const doFaucet = async () => {
+    if (!wallet.account) { onToast?.({ kind: "err", msg: "Connect a Stellar wallet first" }); return; }
+    setBusy("faucet");
+    try {
+      const r = await fund(wallet.account);
+      onToast?.({
+        kind: "ok",
+        msg: r.ok ? "Funded with real testnet XLM (Friendbot) ✓" : "Already funded or unavailable",
+      });
+    } catch (e) {
+      onToast?.({ kind: "err", msg: e.message || "Action failed" });
+    } finally {
+      setBusy(null);
+    }
+  };
   const doTrustline = () =>
     run("trustline", (u) => executeAction({ user: u, mode: wallet.mode || "freighter", walletId: wallet.walletId, action: "trustline" }), (r) => "Enabled USDC trustline ✓");
   const toggleCollateral = (asset, enabled) =>

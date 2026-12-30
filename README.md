@@ -17,7 +17,7 @@ Everything in this table was checked by running it, not by reading code.
 
 | Part | Status | Evidence |
 |---|---|---|
-| Soroban `lending-pool` contract | **Live on testnet** | `CAJQELXZ…34TKZ`, deploy tx `ee0508188ce97cab…6768ab85` |
+| Soroban `lending-pool` contract | **Live on testnet** | `CAHDDD47…ANJW`, deploy tx `1f8a75ab…97b13b` |
 | Contract unit tests (17) | **Pass** | `npm run test` → supply/borrow/repay/withdraw, interest, liquidation, liquidity and oracle guards, invalid amounts, authorization |
 | LedgerVM oracle on testnet | **Live** | price contract `CA2OE3AH…EQLE`, verifier `CACIYXDY…P6GU` |
 | Pool reads the live LedgerVM price on-chain | **Verified** | `stellar contract invoke … -- price` returns TWAP `156592268940953`, journal `1ce608b6b9…75cd6e` |
@@ -126,13 +126,13 @@ ledgerlend/
 
 | Contract | Address |
 |---|---|
-| Lending pool (LedgerLend) | `CAJQELXZEWFHICIFCE7O5P7E375QGD5TFUZXADXV7WJ7QTPDI4S34TKZ` |
+| Lending pool (LedgerLend) | `CAHDDD47ICAXNEDNUSWCPA3RGE2L5ZHM6YYSQ4ZXO3KTV53T26XYANJW` |
 | LedgerVM price contract | `CA2OE3AHOD3H5OYHA7Z7HMWNT74UFEUBJKWJV2SIWBDKY62LQPLREQLE` |
 | LedgerVM Groth16 verifier | `CACIYXDY3GE5LRLNF3YF2BUCZLNSU2H3XE4PMZCEKVJLAZFKZ6LOP6GU` |
 | XLM Stellar Asset Contract | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` |
 | USDC Stellar Asset Contract | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 
-- Pool deploy tx: `ee0508188ce97cab032bc3ce0373e62965cb81694d63b8ac55c532616768ab85`
+- Pool deploy tx: `1f8a75abb111a36c0428e0f8c54873599d636b78555f8c5d2871d0ebbd97b13b`
 - LedgerVM accepted proof tx: `950797e5241f3e5be4d0e3d5d3abab9a27f02e4e19d763811b32c505aeff4b5d` (ledger `6498792`)
 - Explorer: <https://stellar.expert/explorer/testnet>
 
@@ -156,7 +156,6 @@ npm run verify    # contract tests + backend syntax check + frontend build
 
 - **Tokenized stocks are not implemented.** They need (a) supported Stellar stock tokens and (b) a stock-price data source that LedgerVM can actually prove. The first validated market is **XLM + USDC**; the UI says so rather than pretending.
 - **Testnet only.** No audit, no mainnet deployment, testnet assets only.
-- **The deployed pool is an earlier build than this source.** The liquidation repayment cap and the no-debt withdraw fix are in `contracts/lending-pool/src/lib.rs` and covered by unit tests, but the contract on testnet was not redeployed. See `docs/security.md` §5.
 - **Proof explorer checks are local** (journal digest, selector, image ID, schema, limits). Full Groth16 verification runs in LedgerVM's verifier contract on Stellar — that is the authoritative check, and the UI links to it.
 - **Wallet connection uses Stellar Wallets Kit** (Freighter, xBull, Varial, Lobstr and others). Wallets locked to mainnet cannot sign for this testnet build.
 - The demo account key is **derived deterministically from a fixed string** and exists only to sign testnet transactions in Demo mode. Never use that derivation pattern for anything of value.

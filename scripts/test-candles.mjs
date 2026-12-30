@@ -9,7 +9,7 @@
 // the LedgerVM oracle fields against real testnet data; it is skipped when
 // the server is not up.
 import assert from "node:assert/strict";
-import { aggregateCandles, trimExtremeWicks } from "../backend/src/stellar.js";
+import { aggregateCandles, trimExtremeWicks, bucketStart } from "../backend/src/stellar.js";
 
 const API = process.env.API_URL || "http://localhost:8787";
 const TIMEFRAMES = [
@@ -110,8 +110,10 @@ console.log("\n[2] Timeframe aggregation (all seven)");
 for (const [name, sec] of TIMEFRAMES) {
   test(`${name}: bars align to ${sec}s boundaries, unique and ascending`, () => {
     // Three trades per bar across five bars, spread over the interval.
+    // Weekly bars start on Monday 00:00 UTC and monthly bars on the 1st, so
+    // the fixture starts at the real bucket boundary (not an epoch multiple).
     const rows = [];
-    const start = Math.floor(T0 / sec) * sec;
+    const start = bucketStart(T0, sec);
     for (let b = 0; b < 5; b++) {
       for (let k = 0; k < 3; k++) {
         rows.push({ ts: (start + b * sec + Math.floor((sec / 4) * k)) * 1000, price: 1.5 + b * 0.01 + k * 0.005, amount: 2 });

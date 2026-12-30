@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 const NETWORK = "Test SDF Network ; September 2015";
 const HORIZON = "https://horizon-testnet.stellar.org";
 const RPC = "https://soroban-testnet.stellar.org";
-const POOL = "CAJQELXZEWFHICIFCE7O5P7E375QGD5TFUZXADXV7WJ7QTPDI4S34TKZ";
+const POOL = "CAHDDD47ICAXNEDNUSWCPA3RGE2L5ZHM6YYSQ4ZXO3KTV53T26XYANJW";
 const horizon = new Horizon.Server(HORIZON);
 const rpcServer = new rpc.Server(RPC, { allowHttp: false });
 
