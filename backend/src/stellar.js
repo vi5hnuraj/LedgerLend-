@@ -1,0 +1,765 @@
+// Stellar testnet helpers: reads from Soroban RPC / Horizon and real transaction
+// building + submission for the deployed LedgerLend lending pool and the Stellar DEX.
+import crypto from "node:crypto";
+import {
+  Contract,
+  TransactionBuilder,
+  scValToNative,
+  rpc,
+  Horizon,
+  Keypair,
+  Asset,
+  Address,
+  Operation,
+  xdr,
+  nativeToScVal,
+} from "@stellar/stellar-sdk";
+import { config } from "./config.js";
+import { HttpError } from "./errors.js";
+
+export const rpcServer = new rpc.Server(config.rpcUrl, { allowHttp: false });
+export const horizon = new Horizon.Server(config.horizonUrl);
+export const NETWORK = config.networkPassphrase;
+export const XLM_ASSET = Asset.native();
+export const USDC_ASSET = new Asset("USDC", config.usdcIssuer);
+export const ONE = 10_000_000n; // 7 decimals
+export const PRICE_SCALE = 100_000_000_000_000n; // LedgerVM 14-decimal price scale
+
+// Demo account: a real Stellar testnet account. Its key is derived from a
+// public seed string and is used ONLY on testnet to sign demo transactions.
+const deriveKey = (seed) =>
+  Keypair.fromRawEd25519Seed(crypto.createHash("sha256").update(seed).digest());
+export const DEMO_KEYPAIR = deriveKey("eqora-demo-account-v1");
+export const DEMO_ACCOUNT = DEMO_KEYPAIR.publicKey();
+
+export const bigStr = (v) => {
+  if (typeof v === "bigint") return v.toString();
+  if (v instanceof Uint8Array || Buffer.isBuffer(v)) return Buffer.from(v).toString("hex");
+  if (Array.isArray(v)) return Buffer.from(v).toString("hex");
+  return String(v ?? "0");
+};
+
+export function parseUnits(value, field = "amount") {
+  const s = String(value ?? "").trim();
+  if (!/^\d+(\.\d{1,7})?$/.test(s)) {
+    throw new HttpError(400, `${field} must be a positive number with up to 7 decimals`);
+  }
+  const [whole, frac = ""] = s.split(".");
+  const v = BigInt(whole) * ONE + BigInt((frac + "0000000").slice(0, 7));
+  if (v <= 0n) throw new HttpError(400, `${field} must be greater than 0`);
+  return v;
+}
+
+export function fmtUnits(v, decimals = 7) {
+  const neg = v < 0n;
+  const abs = neg ? -v : v;
+  const s = abs.toString().padStart(decimals + 1, "0");
+  const whole = s.slice(0, -decimals);
+  const frac = s.slice(-decimals).replace(/0+$/, "");
+  return `${neg ? "-" : ""}${whole}${frac ? `.${frac}` : ""}`;
+}
+
+export const toNum = (units, decimals = 7) => Number(fmtUnits(BigInt(units), decimals));
+
+const scAddr = (a) => new Address(a).toScVal();
+const scI128 = (v) => nativeToScVal(BigInt(v), { type: "i128" });
+const scAsset = (asset) => xdr.ScVal.scvU32(asset === "XLM" ? 0 : 1);
+const scBool = (b) => xdr.ScVal.scvBool(Boolean(b));
+
+/// Simulate a read-only contract call with `method` and return the decoded result.
+async function simulateRead(contractId, method, args = [], source = config.admin) {
+  if (!source) throw new Error("No source address configured for simulation");
+  let account;
+  try {
+    account = await horizon.loadAccount(source);
+  } catch {
+    const { Account } = await import("@stellar/stellar-sdk");
+    account = new Account(source, "1");
+  }
+  const tx = new TransactionBuilder(account, {
+    fee: "100",
+    networkPassphrase: NETWORK,
+  })
+    .addOperation(new Contract(contractId).call(method, ...args))
+    .setTimeout(60)
+    .build();
+  const sim = await rpcServer.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) {
+    throw new Error(sim.error || "simulation failed");
+  }
+  if (!sim.result?.retval) throw new Error("empty simulation result");
+  return scValToNative(sim.result.retval);
+}
+
+// ── LedgerVM + pool reads ───────────────────────────────────────────────────
+
+export async function readLedgerVmPrice() {
+  const p = await simulateRead(config.oracleAddress, "fresh_price");
+  return {
+    twap: bigStr(p.twap),
+    vwap: bigStr(p.vwap),
+    startMs: bigStr(p.start_ms),
+    endMs: bigStr(p.end_ms),
+    startLedger: Number(p.start_ledger),
+    endLedger: Number(p.end_ledger),
+    tradeCount: Number(p.trade_count),
+    baseVolume: bigStr(p.base_volume),
+    quoteVolume: bigStr(p.quote_volume),
+    checkpointId: bigStr(p.checkpoint_id),
+    journalDigest: bigStr(p.journal_digest),
+    acceptedAt: Number(p.accepted_at),
+  };
+}
+
+export async function readPoolPrice() {
+  if (!config.poolAddress) return null;
+  const p = await simulateRead(config.poolAddress, "price");
+  return {
+    xlmPrice: bigStr(p.xlm_price),
+    xlmTwap: bigStr(p.xlm_twap),
+    xlmVwap: bigStr(p.xlm_vwap),
+    oracle: bigStr(p.oracle),
+    journalDigest: bigStr(p.journal_digest),
+    acceptedAt: Number(p.accepted_at),
+    startLedger: Number(p.start_ledger),
+    endLedger: Number(p.end_ledger),
+  };
+}
+
+export async function readPoolReserves() {
+  if (!config.poolAddress) return null;
+  const r = await simulateRead(config.poolAddress, "reserves");
+  return r.map((x) => ({
+    symbol: String(x.symbol),
+    token: bigStr(x.token),
+    totalSupplied: bigStr(x.total_supplied),
+    totalBorrowed: bigStr(x.total_borrowed),
+    supplyAprBps: Number(x.supply_apr_bps),
+    borrowAprBps: Number(x.borrow_apr_bps),
+    ltvBps: Number(x.ltv_bps),
+    liqThresholdBps: Number(x.liq_threshold_bps),
+    liqBonusBps: Number(x.liq_bonus_bps),
+    collateralOnly: Boolean(x.collateral_only),
+  }));
+}
+
+export async function readPoolAccount(user) {
+  const a = await simulateRead(config.poolAddress, "account", [scAddr(user)]);
+  return {
+    xlmSupplied: bigStr(a.xlm_supplied),
+    usdcSupplied: bigStr(a.usdc_supplied),
+    xlmCollateral: Boolean(a.xlm_collateral),
+    usdcCollateral: Boolean(a.usdc_collateral),
+    collateralValue: bigStr(a.collateral_value),
+    weightedCollateral: bigStr(a.weighted_collateral),
+    debt: bigStr(a.debt),
+    borrowPower: bigStr(a.borrow_power),
+    health: bigStr(a.health),
+  };
+}
+
+/// Real wallet balances from Horizon: native testnet XLM + Circle testnet USDC.
+export async function readWalletBalances(address) {
+  try {
+    const acc = await horizon.loadAccount(address);
+    const xlm = acc.balances.find((b) => b.asset_type === "native");
+    const usdc = acc.balances.find(
+      (b) => b.asset_type !== "native" && b.asset_code === "USDC" && b.asset_issuer === config.usdcIssuer
+    );
+    return {
+      xlm: xlm ? xlm.balance : "0",
+      usdc: usdc ? usdc.balance : "0",
+      exists: true,
+      usdcTrustline: Boolean(usdc),
+    };
+  } catch {
+    return { xlm: "0", usdc: "0", exists: false, usdcTrustline: false };
+  }
+}
+
+/// Fund a new testnet account with real testnet XLM from Friendbot.
+export async function fundWithFriendbot(address) {
+  const res = await fetch(`https://friendbot.stellar.org/?addr=${encodeURIComponent(address)}`, {
+    signal: AbortSignal.timeout(25_000),
+  });
+  let body = null;
+  try {
+    body = await res.json();
+  } catch { /* ignore */ }
+  if (res.ok) return { ok: true, hash: body?.hash || null, ledger: body?.ledger || null };
+  if (res.status === 400) return { ok: false, exists: true };
+  return { ok: false, error: body?.detail || `friendbot HTTP ${res.status}` };
+}
+
+// ── Error decoding ──────────────────────────────────────────────────────────
+
+const CONTRACT_ERRORS = {
+  1: "Pool is not initialized",
+  2: "Not authorized for this action",
+  3: "Amount must be greater than 0",
+  4: "Insufficient balance",
+  5: "Insufficient collateral for this action (over the borrow limit or unsafe health)",
+  6: "Pool does not have enough liquidity right now",
+  7: "Account is healthy — it cannot be liquidated",
+  8: "You have no USDC debt to repay",
+  9: "LedgerVM proof-verified price is unavailable or stale",
+  10: "You cannot liquidate your own account",
+  11: "Invalid address",
+};
+
+export function decodeChainError(msg) {
+  const s = String(msg || "");
+  const m = /Error\(Contract, #(\d+)\)/.exec(s);
+  if (m && CONTRACT_ERRORS[Number(m[1])]) return CONTRACT_ERRORS[Number(m[1])];
+  if (/trustline/i.test(s)) return "USDC trustline is missing. Enable USDC first.";
+  if (/balance is not sufficient|insufficient balance|underfunded/i.test(s)) {
+    return "Not enough token balance in your wallet";
+  }
+  return s.replace(/\s+/g, " ").slice(0, 200) || "Transaction simulation failed";
+}
+
+function decodeHorizonError(e) {
+  const codes = e?.response?.data?.extras?.result_codes;
+  if (codes) {
+    const op = codes.operations?.[0] || codes.transaction;
+    const map = {
+      op_underfunded: "Not enough balance in your wallet for this operation",
+      op_no_trust: "USDC trustline is missing. Enable USDC first.",
+      op_no_destination: "Destination account does not exist",
+      op_too_few_offers: "Not enough DEX liquidity for this trade right now",
+      op_cross_self: "Trade is blocked by another open order of yours",
+      op_over_source_max: "Price moved past the slippage limit. Try again.",
+      op_src_no_trust: "USDC trustline is missing. Enable USDC first.",
+      tx_bad_auth: "Transaction signature is missing or invalid",
+      tx_bad_seq: "Account sequence changed. Try again.",
+      tx_insufficient_fee: "Network fee too low. Try again.",
+    };
+    return map[op] || `Transaction failed (${op || "unknown error"})`;
+  }
+  return e?.message || String(e);
+}
+
+// ── Transaction builders ────────────────────────────────────────────────────
+
+export async function loadAccount(address) {
+  try {
+    return await horizon.loadAccount(address);
+  } catch (e) {
+    if (e?.response?.status === 404) {
+      throw new HttpError(
+        400,
+        "This account is not on Stellar testnet yet. Use 'Get testnet XLM' to fund it with Friendbot first."
+      );
+    }
+    throw new HttpError(502, "Stellar Horizon is not reachable right now");
+  }
+}
+
+/// Build + simulate + assemble a call to the LedgerLend lending pool contract.
+export async function buildContractCallTx(user, method, args) {
+  const account = await loadAccount(user);
+  let tx = new TransactionBuilder(account, {
+    fee: "1000000",
+    networkPassphrase: NETWORK,
+  })
+    .addOperation(new Contract(config.poolAddress).call(method, ...args))
+    .setTimeout(120)
+    .build();
+  let sim;
+  try {
+    sim = await rpcServer.simulateTransaction(tx);
+  } catch (e) {
+    throw new HttpError(502, `Soroban simulation failed: ${String(e.message || e).slice(0, 160)}`);
+  }
+  if (rpc.Api.isSimulationError(sim)) {
+    throw new HttpError(400, decodeChainError(sim.error));
+  }
+  tx = rpc.assembleTransaction(tx, sim).build();
+  return tx;
+}
+
+/// Build a classic Stellar transaction (changeTrust, path payments).
+export async function buildClassicTx(user, operations) {
+  const account = await loadAccount(user);
+  let base = 100;
+  try {
+    base = await horizon.fetchBaseFee();
+  } catch { /* default */ }
+  const fee = String(Math.max(100, base) * operations.length * 2);
+  const builder = new TransactionBuilder(account, { fee, networkPassphrase: NETWORK });
+  // addOperation() takes exactly ONE operation — spreading the array here
+  // would silently keep the first and drop the rest, so a swap that also has
+  // to add a trustline would submit only the changeTrust and never trade.
+  for (const op of operations) builder.addOperation(op);
+  return builder.setTimeout(180).build();
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/// Submit a signed transaction: Horizon for classic ops, Soroban RPC for contract calls.
+export async function submitTx(tx) {
+  const isSoroban = (tx.operations || []).some((o) => o.type === "invokeHostFunction");
+  if (!isSoroban) {
+    try {
+      const r = await horizon.submitTransaction(tx);
+      return { hash: r.hash, status: "SUCCESS", ledger: r.ledger_attr };
+    } catch (e) {
+      throw new HttpError(400, decodeHorizonError(e));
+    }
+  }
+  let sent;
+  try {
+    sent = await rpcServer.sendTransaction(tx);
+  } catch (e) {
+    throw new HttpError(502, `Could not submit to Soroban RPC: ${String(e.message || e).slice(0, 160)}`);
+  }
+  if (sent.status === "ERROR") {
+    const detail = sent.errorResult ? String(sent.errorResult) : "";
+    throw new HttpError(400, decodeChainError(detail) || "Transaction rejected by Soroban RPC");
+  }
+  const hash = sent.hash;
+  for (let i = 0; i < 30; i++) {
+    await sleep(1000);
+    let t;
+    try {
+      t = await rpcServer.getTransaction(hash);
+    } catch { continue; }
+    if (t.status === "SUCCESS") return { hash, status: "SUCCESS", ledger: t.ledger };
+    if (t.status === "FAILED") {
+      throw new HttpError(400, `Transaction failed on chain (hash ${hash}). No state changed.`);
+    }
+  }
+  return { hash, status: "PENDING", ledger: null };
+}
+
+// ── Stellar DEX (real testnet XLM/USDC market) ──────────────────────────────
+
+/// Order book for native XLM vs Circle testnet USDC (prices in USDC per XLM).
+export async function readOrderBook(limit = 40) {
+  const url =
+    `${config.horizonUrl}/order_book?selling_asset_type=native` +
+    `&buying_asset_type=credit_alphanum4&buying_asset_code=USDC` +
+    `&buying_asset_issuer=${config.usdcIssuer}&limit=${limit}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new HttpError(502, "Horizon order book is not reachable right now");
+  const d = await res.json();
+  return {
+    bids: (d.bids || []).map((b) => ({ price: Number(b.price), amount: Number(b.amount) })),
+    asks: (d.asks || []).map((a) => ({ price: Number(a.price), amount: Number(a.amount) })),
+  };
+}
+
+export async function readRecentTrades(limit = 20) {
+  try {
+    const tr = await horizon
+      .trades()
+      .forAssetPair(XLM_ASSET, USDC_ASSET)
+      .limit(limit)
+      .order("desc")
+      .call();
+    return tr.records.map((r) => ({
+      price: Number(r.counter_amount) / Number(r.base_amount),
+      baseAmount: Number(r.base_amount),
+      counterAmount: Number(r.counter_amount),
+      ts: Date.parse(r.ledger_close_time),
+      hash: r.transaction_hash,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+// ── OHLC candles from Stellar DEX trades ────────────────────────────────────
+
+const TRADES_URL =
+  `${config.horizonUrl}/trades?base_asset_type=native` +
+  `&counter_asset_type=credit_alphanum4&counter_asset_code=USDC` +
+  `&counter_asset_issuer=${config.usdcIssuer}`;
+
+// ── deep trade store ──────────────────────────────────────────────────────
+// The pair has ~206 days / 47 000+ trades of history, but paging Horizon
+// takes hundreds of requests. Fetching them per candle request would time
+// out, so the tape is accumulated once in the background and every candle
+// request reads from it: newest pages are re-checked for live prints, and
+// older pages are drained progressively until the beginning is reached.
+const tradeStore = {
+  rows: [], // ascending by close time
+  keys: new Set(), // Horizon paging tokens — dedup across overlapping pages
+  deepCursor: null, // paging token of the oldest page fetched so far
+  done: false, // reached the first trade ever
+  busy: false, // a drain is in flight
+};
+
+const tradePageUrl = (cursor) =>
+  `${TRADES_URL}&limit=200&order=desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+
+function absorbTrades(recs) {
+  let added = 0;
+  for (const r of recs) {
+    if (tradeStore.keys.has(r.paging_token)) continue;
+    const base = Number(r.base_amount);
+    const counter = Number(r.counter_amount);
+    if (!(base > 0) || !(counter > 0)) continue;
+    tradeStore.keys.add(r.paging_token);
+    tradeStore.rows.push({ ts: Date.parse(r.ledger_close_time), price: counter / base, amount: base });
+    added += 1;
+  }
+  if (added) tradeStore.rows.sort((a, b) => a.ts - b.ts);
+  return added;
+}
+
+/// Pull the newest page(s) so live prints show up without disturbing the
+/// deep cursor. Never blocks a candle request for more than one round trip.
+async function refreshNewestTrades() {
+  try {
+    const res = await fetch(tradePageUrl(null), { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return;
+    const d = await res.json();
+    absorbTrades(d?._embedded?.records || []);
+  } catch {
+    /* transient — the next refresh retries */
+  }
+}
+
+/// Drain older history under a page/time budget. Returns when the budget is
+/// spent, the beginning of history is reached, or Horizon hiccups (the next
+/// call resumes from `deepCursor`).
+async function drainTradeStore({ pages = 5, ms = 8000, gapMs = 60 } = {}) {
+  if (tradeStore.busy || tradeStore.done) return;
+  tradeStore.busy = true;
+  const t0 = Date.now();
+  try {
+    let n = 0;
+    while (n < pages && Date.now() - t0 < ms) {
+      let d;
+      try {
+        const res = await fetch(tradePageUrl(tradeStore.deepCursor), { signal: AbortSignal.timeout(20_000) });
+        if (!res.ok) return; // transient — resume on the next call
+        d = await res.json();
+      } catch {
+        return;
+      }
+      const recs = d?._embedded?.records || [];
+      absorbTrades(recs);
+      n += 1;
+      if (recs.length) tradeStore.deepCursor = recs[recs.length - 1].paging_token;
+      if (recs.length < 200) { tradeStore.done = true; break; }
+      if (n < pages) await new Promise((r) => setTimeout(r, gapMs));
+    }
+  } finally {
+    tradeStore.busy = false;
+  }
+}
+
+let backgroundDrain = null;
+/// Keep filling history in the background so coarse intervals (1D/1W/1M)
+/// become complete a few minutes after the server starts.
+function keepDrainingTradeStore() {
+  if (tradeStore.done || backgroundDrain) return;
+  backgroundDrain = (async () => {
+    while (!tradeStore.done) {
+      await drainTradeStore({ pages: 30, ms: 20_000, gapMs: 120 });
+      await new Promise((r) => setTimeout(r, 700));
+    }
+  })()
+    .catch(() => {})
+    .finally(() => { backgroundDrain = null; });
+}
+
+/// Aggregate real XLM/USDC DEX trades into OHLC candles for the trade chart.
+/// `intervalSec` is the bucket size (300 … 2 592 000 for 5m … 1M).
+export async function readCandles(intervalSec, target = 160) {
+  const sec = Math.max(60, Math.floor(Number(intervalSec) || 300));
+  const cutoff = Date.now() - target * sec * 1000;
+
+  await refreshNewestTrades();
+  // If history does not reach back far enough yet, block briefly so the first
+  // click on a coarse interval is not empty, then keep draining in background.
+  const oldest = tradeStore.rows[0];
+  if (!tradeStore.done && (!oldest || oldest.ts > cutoff)) {
+    await drainTradeStore({ pages: 12, ms: 5000 });
+  }
+  keepDrainingTradeStore();
+
+  const rows = tradeStore.rows.filter((r) => r.ts >= cutoff);
+
+  if (rows.length === 0) return { interval: sec, candles: [], trades: 0, dropped: 0 };
+
+  // Testnet order flow contains stray prints far from the market — a burst of
+  // fills at 0.7x the real price, or a single print 8% off the tape. They are
+  // genuine trades, but one of them stretches the chart's price scale until
+  // every real candle collapses into a flat line.
+  //
+  // Two passes, because the bad data comes in two shapes:
+  //   1. Level filter — a print more than 10% away from the median of the last
+  //      101 *accepted* prints is dropped. Anchoring on accepted prints only
+  //      means a 60-trade bad burst can never drag the anchor onto its own
+  //      level, while a real trend still tracks because the anchor follows it.
+  //      150 rejections in a row means the market genuinely moved: re-anchor
+  //      and accept them rather than losing the rest of the window.
+  //   2. Spike filter — a print more than 6% from the midpoint of its two
+  //      neighbours is a spike-and-revert, i.e. a bad fill. A one-way move
+  //      sits *at* that midpoint, so trends are never touched.
+  rows.sort((a, b) => a.ts - b.ts);
+
+  const LEVEL_TOL = 0.1; // ±10% from the accepted-print anchor
+  const LEVEL_K = 101; // anchor = median of the last 101 accepted prints
+  const LEVEL_RERUN = 150; // sustained shift, not a bad cluster
+  const SPIKE_TOL = 0.06; // ±6% around the neighbour midpoint
+
+  const median = (values) => {
+    const s = values.slice().sort((a, b) => a - b);
+    return s[s.length >> 1];
+  };
+
+  // The anchor starts from the *oldest* prints in the window, not the global
+  // median: on a multi-month window the global median belongs to whatever era
+  // traded most, so the early prints all looked like outliers and a stray
+  // 0.1x print at the start slipped through once a re-anchor swept it in.
+  const seedN = Math.min(LEVEL_K, rows.length);
+  let anchor = median(rows.slice(0, seedN).map((r) => r.price));
+  const accepted = [];
+  let rejectedRun = [];
+  const leveled = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (Math.abs(r.price / anchor - 1) <= LEVEL_TOL) {
+      accepted.push(r.price);
+      if (accepted.length > LEVEL_K) accepted.shift();
+      leveled.push(r);
+      rejectedRun = [];
+      anchor = median(accepted);
+    } else {
+      rejectedRun.push(r);
+      if (rejectedRun.length >= LEVEL_RERUN) {
+        // 150 prints in a row away from the anchor: either the market moved
+        // to a new level, or a long burst of bad fills arrived. Decide by
+        // looking ahead — after a genuine shift the tape keeps trading at the
+        // run's level; after a burst it snaps back to the anchor's.
+        const runMed = median(rejectedRun.map((x) => x.price));
+        let atNew = 0;
+        let atOld = 0;
+        for (let j = i + 1; j < Math.min(rows.length, i + 151); j++) {
+          const p = rows[j].price;
+          if (Math.abs(p / runMed - 1) <= LEVEL_TOL) atNew += 1;
+          else if (Math.abs(p / anchor - 1) <= LEVEL_TOL) atOld += 1;
+        }
+        if (atNew > atOld) {
+          // Genuine shift: take the coherent part of the run, but still drop
+          // any print far from the run's own level (a bad fill that happened
+          // to arrive during the move).
+          for (const x of rejectedRun) {
+            if (Math.abs(x.price / runMed - 1) > 0.15) continue;
+            accepted.push(x.price);
+            if (accepted.length > LEVEL_K) accepted.shift();
+            leveled.push(x);
+          }
+          anchor = median(accepted);
+        }
+        // Otherwise it was a burst: every print in the run stays dropped.
+        rejectedRun = [];
+      }
+    }
+  }
+
+  // Pass 2 runs on the level-checked sequence so a bad cluster can never be
+  // mistaken for a legit neighbour.
+  const kept = [];
+  for (let i = 0; i < leveled.length; i++) {
+    const price = leveled[i].price;
+    const prev = i > 0 ? leveled[i - 1].price : null;
+    const next = i < leveled.length - 1 ? leveled[i + 1].price : null;
+    const ref = prev != null && next != null ? (prev + next) / 2 : (prev ?? next);
+    if (ref != null && ref > 0 && (price < ref * (1 - SPIKE_TOL) || price > ref * (1 + SPIKE_TOL))) {
+      continue;
+    }
+    kept.push(leveled[i]);
+  }
+
+  const good = kept.length >= 2 ? kept : rows;
+  // Counted once at the end so prints accepted by a level shift are never
+  // double-counted as dropped.
+  const dropped = good === rows ? 0 : rows.length - kept.length;
+
+  good.sort((a, b) => a.ts - b.ts);
+
+  const candles = aggregateCandles(good, sec);
+
+  // Pass 4 — wick trim. A market order walking the thin testnet book can
+  // genuinely fill 9% away from its bucket's level. The trade is real: it
+  // stays in the candle's body and in volume. But a single such print sets
+  // the chart's high/low, stretches the whole price scale across the window,
+  // and every other candle flattens into a line. So high/low may only come
+  // from prints near the bucket's own median; open/close are never touched.
+  const { candles: trimmedCandles, trimmed } = trimExtremeWicks(candles, sec);
+  const round = (v) => Number(v.toFixed(6));
+  return {
+    interval: sec,
+    candles: trimmedCandles.map((c) => ({
+      time: c.time,
+      open: round(c.open),
+      high: round(c.high),
+      low: round(c.low),
+      close: round(c.close),
+      volume: round(c.volume),
+      trades: c.n,
+    })),
+    trades: good.length,
+    dropped,
+    trimmed,
+    from: trimmedCandles[0]?.time ?? null,
+    to: trimmedCandles[trimmedCandles.length - 1]?.time ?? null,
+  };
+}
+
+/// Bucket a sorted trade sequence into OHLCV candles for `sec`-second bars.
+/// OHLC comes straight from the actual fills — open = first trade price,
+/// high = highest, low = lowest, close = last, volume = summed base amount —
+/// and prices are already USDC-per-XLM (the caller derives them as
+/// counter/base for every trade, so direction never flips the quote).
+/// Outlier prints are handled by the level/spike filters upstream and by
+/// trimExtremeWicks downstream, not by rewriting these numbers.
+/// Pure function.
+export function aggregateCandles(rows, sec) {
+  const buckets = new Map();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const price = r.price;
+    const t = Math.floor(r.ts / 1000 / sec) * sec;
+    const b = buckets.get(t);
+    if (!b) {
+      buckets.set(t, { time: t, open: price, high: price, low: price, close: price, volume: r.amount, n: 1, prices: [price] });
+    } else {
+      if (price > b.high) b.high = price;
+      if (price < b.low) b.low = price;
+      b.close = price;
+      b.volume += r.amount;
+      b.n += 1;
+      b.prices.push(price);
+    }
+  }
+  return [...buckets.values()].sort((a, b) => a.time - b.time);
+}
+
+/// Cap each candle's wick at ±tolerance of its own median print.
+/// `tolerance` widens with the bar size: an isolated 3% print is noise on a
+/// 15m bar but a normal week on a 1W bar. Only prints are dropped from the
+/// range — bodies and volume are untouched. Pure function.
+export function trimExtremeWicks(candles, sec, tolerance) {
+  const tol = tolerance
+    ?? (sec >= 604800 ? 0.25 : sec >= 86400 ? 0.15 : sec >= 3600 ? 0.06 : 0.03);
+  let trimmed = 0;
+  for (const c of candles) {
+    if (!c.prices || c.prices.length < 3) continue; // sparse bar: nothing to judge
+    const s = c.prices.slice().sort((a, b) => a - b);
+    const med = s[s.length >> 1];
+    if (!(med > 0)) continue;
+    const lo = med * (1 - tol);
+    const hi = med * (1 + tol);
+    let inHi = -Infinity;
+    let inLo = Infinity;
+    let outside = 0;
+    for (const p of c.prices) {
+      if (p >= lo && p <= hi) {
+        if (p > inHi) inHi = p;
+        if (p < inLo) inLo = p;
+      } else outside += 1;
+    }
+    if (!Number.isFinite(inHi) || outside === 0) continue; // clean bar
+    c.high = Math.max(c.open, c.close, inHi);
+    c.low = Math.min(c.open, c.close, inLo);
+    trimmed += outside;
+  }
+  return { candles, trimmed };
+}
+
+/// Quote a strict-send swap: side "buy" = spend USDC for XLM; "sell" = spend XLM for USDC.
+export async function quoteSwap(side, amountStr) {
+  if (side !== "buy" && side !== "sell") throw new HttpError(400, "side must be 'buy' or 'sell'");
+  const units = parseUnits(amountStr);
+  const amount = Number(fmtUnits(units));
+  const book = await readOrderBook(50);
+  let remaining = amount;
+  let got = 0;
+  if (side === "buy") {
+    // Spend USDC and take XLM offers (asks) from the order book.
+    for (const level of book.asks) {
+      if (remaining <= 1e-9) break;
+      const takeXlm = Math.min(level.amount, remaining / level.price);
+      got += takeXlm;
+      remaining -= takeXlm * level.price;
+    }
+    if (remaining > Math.max(1e-7, amount * 1e-6)) {
+      throw new HttpError(400, "Not enough DEX liquidity to spend that much USDC right now");
+    }
+  } else {
+    // Spend XLM and take USDC bids from the order book.
+    for (const level of book.bids) {
+      if (remaining <= 1e-9) break;
+      const take = Math.min(level.amount, remaining);
+      got += take * level.price;
+      remaining -= take;
+    }
+    if (remaining > 1e-7) {
+      throw new HttpError(400, "Not enough DEX liquidity to sell that much XLM right now");
+    }
+  }
+  const receiveUnits = BigInt(Math.floor(got * 1e7));
+  if (receiveUnits <= 0n) throw new HttpError(400, "Not enough DEX liquidity for this trade");
+  return {
+    side,
+    payAsset: side === "buy" ? "USDC" : "XLM",
+    receiveAsset: side === "buy" ? "XLM" : "USDC",
+    payAmount: fmtUnits(units),
+    receiveAmount: fmtUnits(receiveUnits),
+    rate: got / amount,
+    bestBid: book.bids[0]?.price ?? null,
+    bestAsk: book.asks[0]?.price ?? null,
+  };
+}
+
+/// Build a classic path payment (strict send) swapping XLM <-> USDC on the Stellar DEX.
+export async function buildSwapTx(user, side, amountStr, slippageBps = 50) {
+  if (side !== "buy" && side !== "sell") throw new HttpError(400, "side must be 'buy' or 'sell'");
+  const payUnits = parseUnits(amountStr, "amount");
+  const quote = await quoteSwap(side, amountStr);
+  const slip = BigInt(Math.max(0, Math.min(2000, Number(slippageBps) || 0)));
+  const recvUnits = parseUnits(quote.receiveAmount, "receive");
+  let destMin = (recvUnits * (10_000n - slip)) / 10_000n;
+  if (destMin <= 0n) destMin = 1n;
+
+  const w = await readWalletBalances(user);
+  if (!w.exists) {
+    throw new HttpError(
+      400,
+      "This account is not on Stellar testnet yet. Use 'Get testnet XLM' to fund it with Friendbot first."
+    );
+  }
+  const payNum = Number(fmtUnits(payUnits));
+  if (side === "buy" && Number(w.usdc) < payNum) {
+    throw new HttpError(400, `Not enough USDC in your wallet (need ${quote.payAmount} USDC). Sell XLM or borrow USDC first.`);
+  }
+  if (side === "sell" && Number(w.xlm) < payNum + 0.05) {
+    throw new HttpError(400, `Not enough XLM in your wallet (need ${quote.payAmount} XLM plus a small network fee).`);
+  }
+
+  const ops = [];
+  let addedTrustline = false;
+  if (quote.receiveAsset === "USDC" && !w.usdcTrustline) {
+    ops.push(Operation.changeTrust({ asset: USDC_ASSET }));
+    addedTrustline = true;
+  }
+  ops.push(
+    Operation.pathPaymentStrictSend({
+      sendAsset: side === "buy" ? USDC_ASSET : XLM_ASSET,
+      sendAmount: quote.payAmount,
+      destination: user,
+      destAsset: side === "buy" ? XLM_ASSET : USDC_ASSET,
+      destMin: fmtUnits(destMin),
+      path: [],
+    })
+  );
+  const tx = await buildClassicTx(user, ops);
+  return { tx, quote, minReceive: fmtUnits(destMin), addedTrustline };
+}
