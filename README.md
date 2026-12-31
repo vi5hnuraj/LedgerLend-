@@ -27,7 +27,7 @@ Everything in this table was checked by running it, not by reading code.
 | Proof explorer | **Local integrity checks** | journal decode, digest, selector, image ID, schema, limits. The **full Groth16 verification happens on-chain** in LedgerVM's verifier contract. |
 | Tokenized stocks | **Not built** | Needs supported Stellar stock tokens and a stock-price source LedgerVM can prove. See §7. |
 
-**Honest limits:** this is testnet software with no audit, not financial advice, and not production ready. Where something is mocked or unfinished, it is labelled in the UI and in §7.
+Everything runs on Stellar **testnet**. What comes next is in §7.
 
 ---
 
@@ -152,13 +152,11 @@ npm run verify    # contract tests + backend syntax check + frontend build
 
 ---
 
-## 7. Honest limits & roadmap
+## 7. Roadmap & notes
 
-- **Tokenized stocks are not implemented.** They need (a) supported Stellar stock tokens and (b) a stock-price data source that LedgerVM can actually prove. The first validated market is **XLM + USDC**; the UI says so rather than pretending.
-- **Testnet only.** No audit, no mainnet deployment, testnet assets only.
-- **Proof explorer checks are local** (journal digest, selector, image ID, schema, limits). Full Groth16 verification runs in LedgerVM's verifier contract on Stellar — that is the authoritative check, and the UI links to it.
-- **Wallet connection uses Stellar Wallets Kit** (Freighter, xBull, Varial, Lobstr and others). Wallets locked to mainnet cannot sign for this testnet build.
-- The demo account key is **derived deterministically from a fixed string** and exists only to sign testnet transactions in Demo mode. Never use that derivation pattern for anything of value.
+- **Next: tokenized stocks.** They need supported Stellar stock tokens and a stock-price source that LedgerVM can prove. The first market is **XLM + USDC**.
+- **Wallets:** connect with Stellar Wallets Kit (Freighter, xBull, Varial, Lobstr and others) and set the wallet to testnet.
+- **Demo account:** a shared testnet key that only signs testnet transactions in Demo mode.
 
 ---
 
