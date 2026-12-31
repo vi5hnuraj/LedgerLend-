@@ -23,6 +23,7 @@
     "verify": "./scripts/verify-project",
     "test:candles": "node scripts/test-candles.mjs",
     "test:leverage": "node scripts/test-leverage.mjs",
+    "test:indicators": "node scripts/test-indicators.mjs",
     "seed:testnet": "cd backend && node scripts/seed-testnet.mjs"
   }
 }
