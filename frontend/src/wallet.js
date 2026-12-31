@@ -3,32 +3,33 @@ import { StellarWalletsKit } from "@creit.tech/stellar-wallets-kit";
 import { defaultModules } from "@creit.tech/stellar-wallets-kit/modules/utils";
 import { Networks } from "@creit.tech/stellar-wallets-kit/types";
 import { getConfig } from "./api.js";
+import { subscribeTheme, token } from "./theme.js";
 
 const STORE_KEY = "ledgerlend-stellar-session";
 
 export const FREIGHTER_URL = "https://freighter.app";
 
-// LedgerLend's palette for the kit's built-in connect modal, so the wallet picker
-// reads as part of the app instead of a foreign dialog.
-const KIT_THEME = {
-  background: "#150c2e",
-  "background-secondary": "#1d1239",
-  "foreground-strong": "#ffffff",
-  foreground: "#e8e4f5",
-  "foreground-secondary": "#9c93bb",
-  primary: "#a78bfa",
-  "primary-foreground": "#1b1138",
+// The kit's built-in connect modal takes literal colours, so it gets the active
+// theme's token values and is re-themed whenever the theme changes.
+const kitTheme = () => ({
+  background: token("--raised"),
+  "background-secondary": token("--fill"),
+  "foreground-strong": token("--strong"),
+  foreground: token("--text"),
+  "foreground-secondary": token("--muted"),
+  primary: token("--accent"),
+  "primary-foreground": token("--on-accent"),
   transparent: "transparent",
-  lighter: "#2a1c4d",
-  light: "#37265f",
-  "light-gray": "#4a3a72",
-  gray: "#6b5b95",
-  danger: "#f87171",
-  border: "rgba(255,255,255,.14)",
-  shadow: "rgba(0,0,0,.5)",
-  "border-radius": "14px",
+  lighter: token("--fill"),
+  light: token("--hover"),
+  "light-gray": token("--line-2"),
+  gray: token("--muted"),
+  danger: token("--down"),
+  border: token("--line-2"),
+  shadow: token("--scrim"),
+  "border-radius": token("--radius"),
   "font-family": "Inter, system-ui, -apple-system, sans-serif",
-};
+});
 
 let kitPromise = null;
 
@@ -75,11 +76,12 @@ export function getWalletKit() {
       StellarWalletsKit.init({
         modules,
         network: Networks.TESTNET,
-        theme: KIT_THEME,
+        theme: kitTheme(),
         // Show every wallet, installed or not, with its install link — a user
         // who has MetaMask but not Varial should still find MetaMask here.
         authModal: { showInstallLabel: true, hideUnsupportedWallets: false },
       });
+      subscribeTheme(() => StellarWalletsKit.setTheme(kitTheme()));
       return StellarWalletsKit;
     })();
   }
