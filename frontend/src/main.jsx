@@ -5,6 +5,7 @@ import App from "./App.jsx";
 import "./styles.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "./styles/nav.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

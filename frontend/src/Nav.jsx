@@ -1,140 +1,106 @@
-import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { short } from "./format.js";
 import { EXPLORER } from "./config.js";
+import { toggleTheme, useTheme } from "./theme.js";
+import Icon from "./icons.jsx";
+import Menu from "./Menu.jsx";
 
-export default function Nav({ wallet, config }) {
-  const [walletOpen, setWalletOpen] = useState(false);
-  const walletRef = useRef(null);
+const LINKS = [
+  { to: "/trade", label: "Trade" },
+  { to: "/swap", label: "Swap" },
+  { to: "/lend", label: "Lend" },
+  { to: "/portfolio", label: "Portfolio" },
+  { to: "/activity", label: "Activity" },
+  { to: "/proofs", label: "Proofs" },
+];
+
+function WalletMenu({ wallet }) {
+  return (
+    <Menu
+      className="nav-wallet"
+      menuClass="right"
+      title={wallet.account}
+      label="Wallet menu"
+      trigger={<><i className="dot" /><span className="mono">{short(wallet.account)}</span><Icon name="chevron" size={14} /></>}
+    >
+      {(close) => (
+        <>
+          <div className="menu-head">
+            <span className="mono">{wallet.account}</span>
+            <em>
+              {wallet.mode === "demo"
+                ? "Demo account (Stellar testnet)"
+                : `${wallet.walletName || "Stellar wallet"} · testnet`}
+            </em>
+          </div>
+          <button onClick={() => { navigator.clipboard?.writeText(wallet.account); close(); }}>Copy address</button>
+          {wallet.mode !== "demo" && (
+            <button onClick={() => { close(); wallet.connect(); }}>Switch wallet</button>
+          )}
+          <button onClick={() => { window.open(`${EXPLORER}/account/${wallet.account}`, "_blank", "noopener"); close(); }}>
+            View on Stellar Expert <Icon name="external" size={14} className="end" />
+          </button>
+          <button className="danger" onClick={() => { wallet.disconnect(); close(); }}>Disconnect</button>
+        </>
+      )}
+    </Menu>
+  );
+}
+
+export default function Nav({ wallet, onSearch }) {
   const { pathname } = useLocation();
-
-  useEffect(() => {
-    const onClick = (e) => {
-      if (walletRef.current && !walletRef.current.contains(e.target)) setWalletOpen(false);
-    };
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
-
-  const active = (prefix) => (prefix === "/" ? pathname === "/" : pathname.startsWith(prefix));
+  const theme = useTheme();
+  const themeLabel = theme === "dark" ? "Switch to white theme" : "Switch to black theme";
 
   return (
-    <div className="nav">
-      <Link to="/trade" className="nav-brand" style={{ textDecoration: "none", color: "inherit" }}>
-        <div className="logo"><img src="/ledgerlend-mark.svg" alt="" width="34" height="34" /></div>
-        <h1>LedgerLend</h1>
+    <header className="nav">
+      <Link to="/trade" className="nav-brand" aria-label="LedgerLend home">
+        <img src="/ledgerlend-mark.svg" alt="" width="28" height="28" />
+        <span>LedgerLend</span>
       </Link>
 
-      <div className="nav-links">
-        <Link className={`nav-link ${active("/trade") ? "active" : ""}`} to="/trade">
-          Trade
-        </Link>
-        <Link className={`nav-link ${active("/swap") ? "active" : ""}`} to="/swap">
-          Swap
-        </Link>
-        <Link className={`nav-link ${active("/lend") ? "active" : ""}`} to="/lend">
-          Lend
-        </Link>
-        <Link className={`nav-link ${active("/portfolio") ? "active" : ""}`} to="/portfolio">
-          Portfolio
-        </Link>
-        <Link className={`nav-link ${active("/activity") ? "active" : ""}`} to="/activity">
-          Activity
-        </Link>
-        <Link className={`nav-link ${active("/proofs") ? "active" : ""}`} to="/proofs">
-          Proofs
-        </Link>
-      </div>
+      <button className="nav-search" onClick={onSearch} aria-label="Search markets" title="Search markets (Ctrl+K)">
+        <Icon name="search" size={18} />
+        <span>Search</span>
+        <kbd>Ctrl+K</kbd>
+      </button>
+
+      <nav className="nav-links">
+        {LINKS.map((l) => (
+          <Link key={l.to} to={l.to} className={`nav-link ${pathname.startsWith(l.to) ? "active" : ""}`}>
+            {l.label}
+          </Link>
+        ))}
+      </nav>
 
       <div className="nav-right">
-        <a
-          className="badge"
-          href="https://stellar.expert/explorer/testnet"
-          target="_blank"
-          rel="noreferrer"
-          title="LedgerLend runs on Stellar Testnet (Soroban)"
-          style={{ textDecoration: "none", color: "inherit" }}
-        >
-          <span className="dot" /> Stellar Testnet
+        <a className="nav-net" href={EXPLORER} target="_blank" rel="noreferrer" title="LedgerLend runs on Stellar Testnet (Soroban)">
+          <i className="dot" /> <span>Stellar Testnet</span>
         </a>
+        <button className="icon-btn" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
+          <Icon name={theme === "dark" ? "sun" : "moon"} />
+        </button>
         {wallet.account ? (
-          <div className="nav-dropdown" ref={walletRef}>
-            <button
-              className={`badge ok mono wallet-chip ${walletOpen ? "on" : ""}`}
-              onClick={() => setWalletOpen((o) => !o)}
-              title={wallet.account}
-            >
-              {short(wallet.account)} ▾
-            </button>
-            {walletOpen && (
-              <div className="nav-dropdown-menu wallet-menu">
-                <div className="wallet-menu-head mono">
-                  {wallet.account}
-                  <div style={{ opacity: 0.65, marginTop: 4 }}>
-                    {wallet.mode === "demo"
-                      ? "Demo account (Stellar testnet)"
-                      : `${wallet.walletName || "Stellar wallet"} · testnet`}
-                  </div>
-                </div>
-                <button
-                  onClick={() => {
-                    navigator.clipboard?.writeText(wallet.account);
-                    setWalletOpen(false);
-                  }}
-                >
-                  Copy address
-                </button>
-                {wallet.mode !== "demo" && (
-                  <button
-                    onClick={() => {
-                      setWalletOpen(false);
-                      wallet.connect();
-                    }}
-                  >
-                    Switch wallet
-                  </button>
-                )}
-                <button
-                  onClick={() => {
-                    window.open(`${EXPLORER}/account/${wallet.account}`, "_blank");
-                    setWalletOpen(false);
-                  }}
-                >
-                  View on Stellar Expert ↗
-                </button>
-                <button
-                  className="danger"
-                  onClick={() => {
-                    wallet.disconnect();
-                    setWalletOpen(false);
-                  }}
-                >
-                  Disconnect
-                </button>
-              </div>
-            )}
-          </div>
+          <WalletMenu wallet={wallet} />
         ) : (
           <>
+            <button onClick={wallet.connectDemo} title="Use a ready demo account already funded with testnet XLM">
+              Demo
+            </button>
+            <button className="primary" onClick={wallet.connect} disabled={wallet.connecting}>
+              {wallet.connecting ? "Connecting…" : "Connect wallet"}
+            </button>
             {wallet.mode === null && wallet.error && (
               <div className="nav-wallet-err" role="alert">
                 <span>{wallet.error}</span>
-                {/freighter|varial|extension|install/i.test(wallet.error || "") && (
-                  <a href="https://freighter.app" target="_blank" rel="noreferrer">
-                    Get Freighter ↗
-                  </a>
+                {/freighter|varial|extension|install/i.test(wallet.error) && (
+                  <a href="https://freighter.app" target="_blank" rel="noreferrer">Get Freighter ↗</a>
                 )}
               </div>
             )}
-            <button className="primary" onClick={wallet.connect} disabled={wallet.connecting}>
-              {wallet.connecting ? "Connecting…" : "Connect Wallet"}
-            </button>
-            <button className="sm" onClick={wallet.connectDemo} title="Use a ready demo account already funded with testnet XLM">
-              Demo
-            </button>
           </>
         )}
       </div>
-    </div>
+    </header>
   );
 }
