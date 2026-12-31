@@ -64,6 +64,8 @@ input[type="range"] { accent-color: var(--accent); }
 }
 .mr-tag.collateral { color: var(--link); background: var(--accent-soft); }
 .mr-tag.ok { color: var(--up); background: var(--up-soft); }
+.mr-tag.bad { color: var(--down); background: var(--down-soft); }
+.mr-tag.warn { color: var(--warn); background: var(--warn-soft); }
 .mr-tag.planned { color: var(--muted); }
 
 /* Cards and text helpers */

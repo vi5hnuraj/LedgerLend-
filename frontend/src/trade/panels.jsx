@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import AssetIcon from "../AssetIcon.jsx";
 import Icon from "../icons.jsx";
-import { fmtPct, fmtToken, fmtUsd, shortHash, timeAgo } from "../format.js";
+import { fmtCompact, fmtNum, fmtPct, fmtToken, fmtUsd, shortHash, timeAgo } from "../format.js";
 import { ASSETS, EXPLORER } from "../config.js";
 import { MARKET_GROUPS, PLANNED_MARKETS } from "../markets.js";
 
@@ -100,30 +100,82 @@ export function OraclePanel({ price, dexPrice, onClose }) {
 }
 
 /* ── bottom panel ───────────────────────────────────────────────────────── */
-export function MarketStats({ book, stats, price }) {
-  const { bestBid, bestAsk } = book || {};
-  const spread = bestBid != null && bestAsk != null ? bestAsk - bestBid : null;
-  // Spread % is measured against the mid price, the standard convention.
-  const spreadPct = spread != null && bestAsk + bestBid > 0 ? (spread / ((bestAsk + bestBid) / 2)) * 100 : null;
-  const depth = (side) => fmtToken((book?.[side] || []).reduce((s, l) => s + Number(l.amount || 0), 0), 0);
-  const cells = [
-    ["Best bid", fmtUsd(bestBid, 4), "", "up"],
-    ["Best ask", fmtUsd(bestAsk, 4), "", "down"],
-    ["Spread", fmtUsd(spread, 4), spreadPct == null ? "" : `${fmtPct(spreadPct, 2)} of mid${spreadPct >= 2 ? " · low liquidity" : ""}`],
-    ["24h change", signedPct(stats?.changePct), "", toneOf(stats?.changePct)],
-    ["24h volume (DEX)", `${fmtToken(stats?.volumeBase ?? price?.baseVolume, 0)} XLM`, `${fmtUsd(stats?.volumeQuote ?? price?.quoteVolume)} USDC · ${stats?.trades ?? 0} trades`],
-    ["24h high / low", `${fmtUsd(stats?.high, 4)} / ${fmtUsd(stats?.low, 4)}`, "raw prints, unfiltered"],
-    ["Book depth", `${depth("bids")} / ${depth("asks")}`, "XLM bid / ask"],
-  ];
+const compact = (v) => fmtCompact(v).replace("$", "");
+
+// One question per tile: a headline, an optional bar, and the two numbers
+// behind it. `hint` explains the tile in plain words on hover.
+function StatTile({ label, hint, value, tag, tone, bar, left, right }) {
   return (
-    <div className="stat-grid">
-      {cells.map(([k, v, sub, tone]) => (
-        <div key={k}>
-          <span className="k">{k}</span>
-          <span className={`v ${tone || ""}`}>{v}</span>
-          {sub && <span className="sub">{sub}</span>}
-        </div>
-      ))}
+    <div className="stat-tile" title={hint}>
+      <span className="k">{label}</span>
+      <div className="v">{value}{tag && <span className={`mr-tag ${tone || ""}`}>{tag}</span>}</div>
+      {bar}
+      <div className="ends">
+        <span>{left[0]} <b>{left[1]}</b></span>
+        <span>{right[0]} <b>{right[1]}</b></span>
+      </div>
+    </div>
+  );
+}
+
+const spreadLevel = (pct) => (pct < 0.5 ? ["Tight", "ok"] : pct < 2 ? ["Normal", ""] : ["Wide", "warn"]);
+
+function balanceOf(near) {
+  if (!near) return "—";
+  const { bids, asks } = near;
+  if (!bids && !asks) return "No orders";
+  if (!bids) return "Only sellers";
+  if (!asks) return "Only buyers";
+  const buyers = bids / (bids + asks);
+  return buyers > 0.6 ? "Mostly buyers" : buyers < 0.4 ? "Mostly sellers" : "Balanced";
+}
+
+export function MarketStats({ book, stats, price }) {
+  const { low, high, changePct } = stats || {};
+  const { bestBid, bestAsk, near } = book || {};
+
+  // Where the price sits between the day's low and high.
+  const at = high > low ? Math.min(100, Math.max(0, ((price - low) / (high - low)) * 100)) : null;
+
+  // Spread % is measured against the mid price, the standard convention.
+  const spreadPct = bestBid != null && bestAsk != null ? ((bestAsk - bestBid) / ((bestAsk + bestBid) / 2)) * 100 : null;
+  const [spreadTag, spreadTone] = spreadPct == null ? [] : spreadLevel(spreadPct);
+
+  const nearXlm = (side) => (near ? `${near[side] >= 1000 ? compact(near[side]) : fmtToken(near[side], 0)} XLM` : "—");
+
+  return (
+    <div className="stat-tiles">
+      <StatTile
+        label="Price, last 24h"
+        hint="Where the price sits between the lowest and highest price of the last 24 hours. Stray trades far from the market are left out, as on the chart."
+        value={fmtUsd(price || null, 4)} tag={changePct == null ? null : signedPct(changePct)} tone={changePct < 0 ? "bad" : "ok"}
+        bar={<div className="range-bar" aria-hidden="true">{at != null && <i style={{ left: `${at}%` }} />}</div>}
+        left={["Low", fmtUsd(low, 4)]} right={["High", fmtUsd(high, 4)]}
+      />
+      <StatTile
+        label="Spread"
+        hint="The gap between the best price you can buy at and the best price you can sell at. A wide gap means buying and selling straight back loses money."
+        value={fmtPct(spreadPct, 2)} tag={spreadTag} tone={spreadTone}
+        left={["Sell at", fmtUsd(bestBid, 4)]} right={["Buy at", fmtUsd(bestAsk, 4)]}
+      />
+      <StatTile
+        label={`Orders within ${near?.pct ?? 5}% of the price`}
+        hint="XLM waiting to be bought and sold close to the current price. Orders parked far away are left out because nobody would trade against them."
+        value={balanceOf(near)}
+        bar={
+          <div className="share-bar" aria-hidden="true">
+            {near?.bids > 0 && <i className="buy" style={{ flexGrow: near.bids }} />}
+            {near?.asks > 0 && <i className="sell" style={{ flexGrow: near.asks }} />}
+          </div>
+        }
+        left={["Buyers", nearXlm("bids")]} right={["Sellers", nearXlm("asks")]}
+      />
+      <StatTile
+        label="Volume, last 24h"
+        hint="Everything traded on the Stellar DEX in this pair over the last 24 hours."
+        value={fmtCompact(stats?.volumeQuote)}
+        left={["XLM", stats ? compact(stats.volumeBase) : "—"]} right={["Trades", fmtNum(stats?.trades, 0)]}
+      />
     </div>
   );
 }

@@ -255,7 +255,7 @@ export default function Trade({ wallet, markets, account, onToast, refresh, onSe
         </div>
         {bottomOpen && (
           <div className="ws-bottom-body">
-            {bottomTab === "stats" && <MarketStats book={book} stats={market?.stats24h} price={price} />}
+            {bottomTab === "stats" && <MarketStats book={book} stats={market?.stats24h} price={displayPrice} />}
             {bottomTab === "history" && <TradeHistory connected={Boolean(wallet.account)} trades={history} />}
             {bottomTab === "quality" && <DataQuality quality={candles?.quality} candleCount={list.length} label={loadedLabel} />}
           </div>
