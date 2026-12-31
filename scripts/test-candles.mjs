@@ -9,7 +9,7 @@
 // the LedgerVM oracle fields against real testnet data; it is skipped when
 // the server is not up.
 import assert from "node:assert/strict";
-import { aggregateCandles, trimExtremeWicks, bucketStart, filterOddPrints, summarizeTrades } from "../backend/src/stellar.js";
+import { aggregateCandles, trimExtremeWicks, bucketStart, filterOddPrints, summarizeTrades, depthNear } from "../backend/src/stellar.js";
 
 const API = process.env.API_URL || "http://localhost:8787";
 const TIMEFRAMES = [
@@ -217,9 +217,9 @@ test("trimming never inverts a candle (high ≥ body ≥ low)", () => {
   assert.ok(b.low <= Math.min(b.open, b.close));
 });
 
-/* ═══ Part 3b — 24h price stats ═══════════════════════════════════════ */
+/* ═══ Part 3b — 24h stats and near-market depth ═══════════════════════ */
 
-console.log("\n[3b] Market stats (filterOddPrints, summarizeTrades)");
+console.log("\n[3b] Market stats (filterOddPrints, summarizeTrades, depthNear)");
 
 // 200 prints drifting 1.40 → 1.35 with stray fills at the start, middle and end.
 const tape = Array.from({ length: 200 }, (_, i) => trade(i * 60, 1.4 - (0.05 * i) / 199, 10));
@@ -253,6 +253,12 @@ test("no trades → empty stats, not zeros dressed up as prices", () => {
   assert.equal(s.high, null);
   assert.equal(s.last, null);
   assert.equal(s.changePct, null);
+});
+
+test("depth counts only orders within the band around the price", () => {
+  const book = { bids: [{ price: 0.97, amount: 5 }, { price: 0.108, amount: 31_908 }], asks: [{ price: 1.02, amount: 7 }, { price: 1.05, amount: 2 }, { price: 1.2, amount: 90 }] };
+  assert.deepEqual(depthNear(book, 1, 5), { pct: 5, price: 1, bids: 5, asks: 9 });
+  assert.equal(depthNear(book, null, 5), null);
 });
 
 /* ═══ Part 4 — classic transaction building ═══════════════════════════ */

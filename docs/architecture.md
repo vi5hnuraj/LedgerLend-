@@ -78,7 +78,7 @@ Node.js REST API on port 8787. **Reads are live chain reads; writes are real tes
 | `GET /api/markets?user=` | Reserves, rates, totals and the user's account view |
 | `GET /api/account?user=` | Account positions, health, liquidation price |
 | `GET /api/history?user=` | Activity log of transactions submitted through LedgerLend |
-| `GET /api/trade/market` | XLM/USDC order book, best bid/ask, spread, recent trades |
+| `GET /api/trade/market` | XLM/USDC order book, best bid/ask, spread, depth within 5% of the price, 24h stats, recent trades |
 | `GET /api/trade/quote?side=&amount=` | Walk-the-book swap quote |
 | `GET /api/proofs`, `GET /api/proofs/:id` | LedgerVM proof list / decoded detail |
 | `POST /api/prepare` | Build + simulate an action, return an XDR for the wallet to sign |

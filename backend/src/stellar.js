@@ -779,6 +779,17 @@ export function summarizeTrades(prints) {
   };
 }
 
+/// XLM resting on each side of the book within `pct` percent of `price`. Orders
+/// parked far from the market are left out: they are not liquidity anyone would
+/// trade against. Null when there is no price to measure from. Pure function.
+export function depthNear(book, price, pct) {
+  if (!(price > 0)) return null;
+  const min = price * (1 - pct / 100);
+  const max = price * (1 + pct / 100);
+  const within = (levels) => levels.reduce((sum, l) => (l.price >= min && l.price <= max ? sum + l.amount : sum), 0);
+  return { pct, price, bids: within(book.bids), asks: within(book.asks) };
+}
+
 /// Real 24-hour XLM/USDC DEX statistics from Horizon fills in the trade store.
 /// This is market data only — it never uses the LedgerVM proof window.
 export async function readMarketStats24h() {
