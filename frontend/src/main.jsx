@@ -8,6 +8,7 @@ import "./styles/base.css";
 import "./styles/nav.css";
 import "./styles/trade.css";
 import "./styles/ticket.css";
+import "./styles/lend.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
