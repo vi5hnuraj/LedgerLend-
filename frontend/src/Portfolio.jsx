@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { ASSETS } from "./config.js";
 import { fmtUsd, fmtToken, fmtHealth, healthClass, short, fmtNum } from "./format.js";
 import AssetIcon from "./AssetIcon.jsx";
+import Icon from "./icons.jsx";
 
 export default function Portfolio({ wallet, markets, account, onToast }) {
   const navigate = useNavigate();
@@ -19,7 +20,7 @@ export default function Portfolio({ wallet, markets, account, onToast }) {
         </p>
         <div style={{ display: "flex", gap: 10 }}>
           <button className="primary" onClick={wallet.connect}>Connect Wallet</button>
-          <button className="sm" onClick={wallet.connectDemo}>Try demo account</button>
+          <button onClick={wallet.connectDemo}>Try demo account</button>
         </div>
       </div>
     );
@@ -55,7 +56,7 @@ export default function Portfolio({ wallet, markets, account, onToast }) {
       <div className="po-layout">
         <div className="card po-card">
           <div className="po-head">
-            <div className="po-head-icon" style={{ color: "var(--up)" }}>▦</div>
+            <div className="po-head-icon"><Icon name="overview" /></div>
             <div>
               <div className="po-head-title">Overview</div>
               <div className="po-head-sub">Your Stellar lending position at a glance</div>
@@ -129,7 +130,7 @@ export default function Portfolio({ wallet, markets, account, onToast }) {
         <div className="po-right">
           <div className="card po-card">
             <div className="po-head">
-              <div className="po-head-icon" style={{ color: "var(--accent-2)" }}>⛨</div>
+              <div className="po-head-icon"><Icon name="shield" /></div>
               <div>
                 <div className="po-head-title">Collateral</div>
                 <div className="po-head-sub">Assets securing your USDC loans</div>
@@ -154,7 +155,7 @@ export default function Portfolio({ wallet, markets, account, onToast }) {
                   ))}
                 </div>
               )}
-              <button className="ap-cta supply" style={{ marginTop: 16 }} onClick={() => navigate("/lend")}>
+              <button className="ap-cta" style={{ marginTop: 16 }} onClick={() => navigate("/lend")}>
                 Manage collateral
               </button>
             </div>
@@ -163,7 +164,7 @@ export default function Portfolio({ wallet, markets, account, onToast }) {
           {/* Liquidation monitor */}
           <div className="card po-card">
             <div className="po-head">
-              <div className="po-head-icon" style={{ color: "var(--warn)" }}>⚠</div>
+              <div className="po-head-icon"><Icon name="alert" /></div>
               <div>
                 <div className="po-head-title">Liquidation risk</div>
                 <div className="po-head-sub">Based on the current LedgerVM XLM price</div>
@@ -173,7 +174,7 @@ export default function Portfolio({ wallet, markets, account, onToast }) {
               {account.debtUsd > 0 ? (
                 <div className="po-list">
                   <div className="po-list-row">
-                    <span className="po-dot" style={{ background: account.liquidatable ? "var(--danger, #ef4444)" : "var(--up)" }} />
+                    <span className="po-dot" style={{ background: account.liquidatable ? "var(--down-solid)" : "var(--up-solid)" }} />
                     <span className="po-list-sym">Status</span>
                     <span className={`pnl ${account.liquidatable ? "neg" : "pos"}`} style={{ marginLeft: "auto", fontWeight: 700 }}>
                       {account.liquidatable ? "Liquidatable now" : "Safe"}
@@ -187,7 +188,7 @@ export default function Portfolio({ wallet, markets, account, onToast }) {
                     </span>
                   </div>
                   <div className="po-list-row">
-                    <span className="po-dot" style={{ background: "var(--accent-2)" }} />
+                    <span className="po-dot" style={{ background: "var(--accent)" }} />
                     <span className="po-list-sym">Current XLM price</span>
                     <span className="po-list-val mono" style={{ marginLeft: "auto" }}>{fmtUsd(xlmPrice, 4)}</span>
                   </div>
@@ -282,9 +283,7 @@ export default function Portfolio({ wallet, markets, account, onToast }) {
         </div>
       </div>
 
-      <div style={{ padding: "0 24px 24px" }}>
-        <button className="ap-cta supply" onClick={() => navigate("/lend")}>Open Lend</button>
-      </div>
+      <button className="ap-cta" onClick={() => navigate("/lend")}>Open Lend</button>
     </div>
   );
 }

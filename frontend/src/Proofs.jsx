@@ -48,18 +48,16 @@ export default function Proofs() {
   const proofs = data?.proofs || [];
 
   return (
-    <div style={{ padding: "24px 24px 48px", display: "grid", gap: 18 }}>
+    <div className="stack">
       {error && (
-        <div className="card" style={{ padding: 14, borderColor: "rgba(239,68,68,.4)" }}>
-          <span className="mono" style={{ color: "#fca5a5", fontSize: 13 }}>{error}</span>
-        </div>
+        <div className="card error" role="alert">{error}</div>
       )}
 
       {/* Live oracle card */}
       <div className="card ex-card proof">
         <div className="card-head ex-card-head">
           <div className="ex-head-txt">
-            <h2>◈ LedgerVM Price Oracle</h2>
+            <h2>LedgerVM Price Oracle</h2>
             <p>
               The XLM price comes from LedgerVM: a RISC Zero zkVM proves the Stellar SDEX TWAP and VWAP of the
               XLM/USDC pair from signed ledger data, and LedgerVM&apos;s Soroban price contract accepts only valid
@@ -110,17 +108,14 @@ export default function Proofs() {
           <div className="list">
             {proofs.map((p) => (
               <div
-                className="entry"
+                className={`entry pickable ${selectedId === p.id ? "selected" : ""}`}
                 key={p.id}
-                style={{ cursor: "pointer", outline: selectedId === p.id ? "1px solid rgba(139,92,246,.6)" : "none", borderRadius: 10 }}
                 onClick={() => setSelectedId(p.id)}
               >
                 <div className="body">
                   <div className="l1">
-                    <span className="sz">{p.title}</span>{" "}
-                    <span className="pill" style={{ marginLeft: 8, color: "#6ee7b7", borderColor: "rgba(52,211,153,.35)" }}>
-                      ✓ Accepted on-chain
-                    </span>
+                    <span className="sz">{p.title}</span>
+                    <span className="mr-tag ok">✓ Accepted on-chain</span>
                   </div>
                   <div className="l2">
                     <span>Price ${p.price} USDC/XLM</span>
