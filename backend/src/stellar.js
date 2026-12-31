@@ -743,6 +743,42 @@ export function trimExtremeWicks(candles, sec, tolerance) {
   return { candles, trimmed };
 }
 
+/// Price, volume and trade count over a set of prints. Volume and trades cover
+/// every real fill. Prices skip the odd prints the chart skips too: one stray
+/// fill at a tenth of the market price would otherwise become the 24h low, or
+/// turn a 3% day into -92%. Pure function.
+export function summarizeTrades(prints) {
+  const { good } = filterOddPrints(prints);
+  let volumeBase = 0;
+  let volumeQuote = 0;
+  for (const r of prints) {
+    volumeBase += r.amount;
+    volumeQuote += r.amount * r.price;
+  }
+  let high = null;
+  let low = null;
+  for (const r of good) {
+    if (high == null || r.price > high) high = r.price;
+    if (low == null || r.price < low) low = r.price;
+  }
+  const first = good[0];
+  const last = good[good.length - 1];
+  return {
+    trades: prints.length,
+    oddPrintsFiltered: prints.length - good.length,
+    volumeBase,
+    volumeQuote,
+    high,
+    low,
+    last: last?.price ?? null,
+    lastTs: last?.ts ?? null,
+    first: first?.price ?? null,
+    from: first?.ts ?? null,
+    to: last?.ts ?? null,
+    changePct: first && last && first.price > 0 ? ((last.price - first.price) / first.price) * 100 : null,
+  };
+}
+
 /// Real 24-hour XLM/USDC DEX statistics from Horizon fills in the trade store.
 /// This is market data only — it never uses the LedgerVM proof window.
 export async function readMarketStats24h() {
@@ -755,38 +791,12 @@ export async function readMarketStats24h() {
   }
   keepDrainingTradeStore();
 
-  let volumeBase = 0;
-  let volumeQuote = 0;
-  let trades = 0;
-  let high = null;
-  let low = null;
-  let first = null;
-  let last = null;
-  for (const r of tradeStore.rows) {
-    if (r.ts < cutoff) continue;
-    volumeBase += r.amount;
-    volumeQuote += r.amount * r.price;
-    trades += 1;
-    if (high == null || r.price > high) high = r.price;
-    if (low == null || r.price < low) low = r.price;
-    if (!first) first = r;
-    last = r;
-  }
+  const stats = summarizeTrades(tradeStore.rows.filter((r) => r.ts >= cutoff));
   const windowComplete = tradeStore.done || Boolean(oldest && oldest.ts <= cutoff);
   return {
     windowHours: 24,
     windowComplete,
-    trades,
-    volumeBase,
-    volumeQuote,
-    high,
-    low,
-    last: last?.price ?? null,
-    lastTs: last?.ts ?? null,
-    first: first?.price ?? null,
-    from: first?.ts ?? null,
-    to: last?.ts ?? null,
-    changePct: first && last && first.price > 0 ? ((last.price - first.price) / first.price) * 100 : null,
+    ...stats,
     source: "horizon",
   };
 }
