@@ -12,8 +12,8 @@ const SERIES = {
   candles: (up, down) => ["addCandlestickSeries", { upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down }],
   hollow: (up, down) => ["addCandlestickSeries", { upColor: "transparent", downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down }],
   bars: (up, down) => ["addBarSeries", { upColor: up, downColor: down, thinBars: false }],
-  line: () => ["addLineSeries", { color: token("--accent"), lineWidth: 2 }],
-  area: () => ["addAreaSeries", { lineColor: token("--accent"), topColor: token("--accent-soft"), bottomColor: "transparent", lineWidth: 2 }],
+  line: () => ["addLineSeries", { color: token("--plot"), lineWidth: 2 }],
+  area: () => ["addAreaSeries", { lineColor: token("--plot"), topColor: token("--plot-soft"), bottomColor: "transparent", lineWidth: 2 }],
 };
 
 const HINTS = {
@@ -235,7 +235,7 @@ const CandleChart = forwardRef(function CandleChart(
   }, [activeStudies, theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const color = token("--accent");
+    const color = token("--plot");
     const series = mainRef.current;
     if (!series) return undefined;
     const levels = drawings

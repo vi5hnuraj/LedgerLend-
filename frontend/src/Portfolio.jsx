@@ -188,7 +188,7 @@ export default function Portfolio({ wallet, markets, account, onToast }) {
                     </span>
                   </div>
                   <div className="po-list-row">
-                    <span className="po-dot" style={{ background: "var(--accent)" }} />
+                    <span className="po-dot" style={{ background: "var(--plot)" }} />
                     <span className="po-list-sym">Current XLM price</span>
                     <span className="po-list-val mono" style={{ marginLeft: "auto" }}>{fmtUsd(xlmPrice, 4)}</span>
                   </div>

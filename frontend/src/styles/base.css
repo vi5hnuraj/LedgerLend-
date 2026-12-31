@@ -33,20 +33,20 @@ button {
   font: inherit; font-weight: 500; line-height: 20px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 6px 12px; border-radius: var(--radius);
-  color: var(--text); background: transparent; border: 1px solid var(--line-2);
+  color: var(--btn-text); background: var(--btn); border: 1px solid var(--btn-line);
   transition: background-color .12s, color .12s, border-color .12s;
 }
-button:hover:not(:disabled) { background: var(--hover); }
+button:hover:not(:disabled) { background: var(--btn-hover); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 :where(button, a, input, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
-button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
-.icon-btn { width: 34px; height: 34px; padding: 0; border-color: transparent; flex: none; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.icon-btn { width: 34px; height: 34px; padding: 0; border-color: transparent; background: none; flex: none; }
 .chip-btn {
   padding: 4px 12px; border-radius: 999px; border-color: transparent;
-  background: var(--fill); white-space: nowrap; font-size: 13px;
+  white-space: nowrap; font-size: 13px;
 }
-.chip-btn.on, .chip-btn.on:hover { background: var(--primary); color: var(--on-primary); }
+.chip-btn.on, .chip-btn.on:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 
 /* Number fields sit inside a framed box, so they carry no chrome of their own */
 input { font: inherit; color: var(--text); }
@@ -102,9 +102,9 @@ input[type="range"] { accent-color: var(--accent); }
   background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
 }
 .menu.right { left: auto; right: 0; }
-.menu > button { display: flex; width: 100%; justify-content: flex-start; padding: 8px 10px; border: none; border-radius: var(--radius-sm); font-weight: 400; white-space: nowrap; }
+.menu > button { display: flex; width: 100%; justify-content: flex-start; padding: 8px 10px; border: none; border-radius: var(--radius-sm); background: none; font-weight: 400; white-space: nowrap; }
 .menu .icon.end { margin-left: auto; }
-.menu > button.on { background: var(--primary); color: var(--on-primary); }
+.menu > button.on, .menu > button.on:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 .menu > button.danger { color: var(--down); }
 .menu-head { max-width: 280px; padding: 8px 10px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; font-size: 12px; }
 .menu-head em { display: block; margin-top: 4px; font-style: normal; color: var(--muted); }

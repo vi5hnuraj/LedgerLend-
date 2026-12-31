@@ -368,7 +368,7 @@ export default function OrderTicket({
             )}
 
             <button
-              className={`tw-cta ${!wallet.account ? "neutral" : "lev"}`}
+              className="tw-cta"
               disabled={busy || (!!wallet.account && !levPlan.ok)}
               onClick={executeLeverage}
             >
@@ -491,7 +491,7 @@ export default function OrderTicket({
         </div>
 
         <button
-          className={`tw-cta ${!wallet.account ? "neutral" : side}`}
+          className={`tw-cta ${wallet.account ? side : ""}`}
           disabled={busy || (!!wallet.account && (!(Number(amount) > 0) || (!quote && !quoteErr)))}
           onClick={openModal}
         >

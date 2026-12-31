@@ -11,9 +11,7 @@
   --tape-h: 30px;
 
   /* Same in both themes */
-  --accent: #2962ff;
-  --accent-hover: #1e53e5;
-  --on-accent: #ffffff;
+  --plot: #2962ff; /* line charts and drawings: not a market or button colour */
   --up-solid: #089981;
   --down-solid: #f23645;
 }
@@ -35,12 +33,19 @@
   --muted: #a3a3a3;
   --faint: #858585;
 
-  --primary: #ffffff;
-  --primary-hover: #dbdbdb;
-  --on-primary: #0f0f0f;
+  /* Main buttons are solid green, small ones a green-tinted black */
+  --accent: #1fb67a;
+  --accent-hover: #2cc98a;
+  --on-accent: #04140d;
+  --accent-soft: rgba(31, 182, 122, .18);
+  --link: #4fd6a0;
+  --btn: #14241c;
+  --btn-hover: #1a3026;
+  --btn-on: #1f3d2f;
+  --btn-line: #2c4a3b;
+  --btn-text: #e6f4ed;
 
-  --link: #7ba1ff;
-  --accent-soft: rgba(41, 98, 255, .22);
+  --plot-soft: rgba(41, 98, 255, .22);
   --up: #2bbfa5;
   --up-soft: rgba(8, 153, 129, .18);
   --down: #ff6b78;
@@ -74,12 +79,19 @@
   --muted: #5c5c5c;
   --faint: #707070;
 
-  --primary: #0f0f0f;
-  --primary-hover: #333333;
-  --on-primary: #ffffff;
+  /* Main buttons are solid green, small ones a green-tinted white */
+  --accent: #087f55;
+  --accent-hover: #066b47;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(8, 127, 85, .1);
+  --link: #06704a;
+  --btn: #edf7f2;
+  --btn-hover: #dff1e8;
+  --btn-on: #cdeadc;
+  --btn-line: #b9dccb;
+  --btn-text: #10291e;
 
-  --link: #1e53e5;
-  --accent-soft: rgba(41, 98, 255, .12);
+  --plot-soft: rgba(41, 98, 255, .12);
   --up: #06786a;
   --up-soft: rgba(8, 153, 129, .12);
   --down: #cc2534;
