@@ -71,15 +71,15 @@ export default function MarketPanel({ book, trades = [], refPrice = 0, error = n
 
   return (
     <div className="mp-card">
-      <div className="mp-tabs">
-        <button className={`mp-tab ${tab === "book" ? "active" : ""}`} onClick={() => setTab("book")}>
+      <div className="line-tabs">
+        <button className={tab === "book" ? "active" : ""} onClick={() => setTab("book")}>
           Order book
         </button>
-        <button className={`mp-tab ${tab === "trades" ? "active" : ""}`} onClick={() => setTab("trades")}>
+        <button className={tab === "trades" ? "active" : ""} onClick={() => setTab("trades")}>
           Trades
         </button>
         <span className="mp-live">
-          <i className="dot" /> real · Stellar DEX
+          <i className="dot" /> Stellar DEX
         </span>
       </div>
 

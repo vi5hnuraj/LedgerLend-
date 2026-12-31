@@ -6,6 +6,7 @@ import "./styles.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/nav.css";
+import "./styles/trade.css";
 import "./styles/ticket.css";
 
 createRoot(document.getElementById("root")).render(
