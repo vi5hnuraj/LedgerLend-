@@ -1,47 +1,14 @@
-import { ASSETS } from "./config.js";
 import { MARKET_LOGOS } from "./markets.js";
 
-// Token marks for the supported Stellar assets (XLM and USDC).
-// Falls back to the market logo when available, otherwise the traditional disc.
+// Logos that are already a filled disc; the rest are glyphs and need a margin.
+const DISCS = new Set(["XLM", "USDC", "EURC", "AQUA", "USTRY"]);
+
+// Round token mark. Assets without a supplied logo fall back to their initial.
 export default function AssetIcon({ sym, size = 24 }) {
-  const logoSrc = MARKET_LOGOS[sym];
-  const hasLogo = !!logoSrc;
-  const asset = ASSETS[sym];
-  const color = asset?.color || "#a78bfa";
-  const label = sym === "XLM" ? "✦" : sym === "USDC" ? "$" : (sym || "?").slice(0, 1);
-  const displayLabel = hasLogo ? null : label;
+  const logo = MARKET_LOGOS[sym];
   return (
-    <span
-      aria-hidden="true"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: hasLogo ? 0 : "50%",
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: hasLogo ? "transparent" : asset?.bg || "rgba(167,139,250,.15)",
-        color: hasLogo ? "currentColor" : color,
-        border: hasLogo ? "none" : `1px solid ${color}55`,
-        fontWeight: 800,
-        fontSize: hasLogo ? Math.max(8, size * 0.4) : Math.max(10, size * 0.5),
-        flexShrink: 0,
-        lineHeight: 1,
-      }}
-    >
-      {hasLogo ? (
-        <img
-          src={logoSrc}
-          alt=""
-          width={size}
-          height={size}
-          loading="lazy"
-          decoding="async"
-          style={{ objectFit: "contain", width: "100%", height: "100%" }}
-        />
-      ) : (
-        <span>{displayLabel}</span>
-      )}
+    <span className="asset-icon" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.45 }}>
+      {logo ? <img src={logo} alt="" className={DISCS.has(sym) ? undefined : "inset"} loading="lazy" decoding="async" /> : (sym || "?").slice(0, 1)}
     </span>
   );
 }
