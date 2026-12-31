@@ -215,7 +215,7 @@ export default function Swap({ wallet, markets, account, onToast, refresh }) {
           </div>
 
           <button
-            className={`tw-cta ${!wallet.account ? "neutral" : "go"}`}
+            className="tw-cta"
             disabled={busy || (!!wallet.account && (!(Number(amount) > 0) || (!quote && !quoteErr) || Number(amount) > maxPay))}
             onClick={executeSwap}
           >

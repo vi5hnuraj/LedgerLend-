@@ -9,7 +9,7 @@
 // the LedgerVM oracle fields against real testnet data; it is skipped when
 // the server is not up.
 import assert from "node:assert/strict";
-import { aggregateCandles, trimExtremeWicks, bucketStart } from "../backend/src/stellar.js";
+import { aggregateCandles, trimExtremeWicks, bucketStart, filterOddPrints, summarizeTrades, depthNear } from "../backend/src/stellar.js";
 
 const API = process.env.API_URL || "http://localhost:8787";
 const TIMEFRAMES = [
@@ -215,6 +215,50 @@ test("trimming never inverts a candle (high ≥ body ≥ low)", () => {
   trimExtremeWicks([b], 300);
   assert.ok(b.high >= Math.max(b.open, b.close));
   assert.ok(b.low <= Math.min(b.open, b.close));
+});
+
+/* ═══ Part 3b — 24h stats and near-market depth ═══════════════════════ */
+
+console.log("\n[3b] Market stats (filterOddPrints, summarizeTrades, depthNear)");
+
+// 200 prints drifting 1.40 → 1.35 with stray fills at the start, middle and end.
+const tape = Array.from({ length: 200 }, (_, i) => trade(i * 60, 1.4 - (0.05 * i) / 199, 10));
+const strays = [trade(3001, 0.108, 1), trade(3002, 1.75, 1), trade(12_000, 0.108, 1)];
+
+test("stray prints never become the 24h high, low, last or change", () => {
+  const s = summarizeTrades([...tape, ...strays]);
+  assert.equal(s.high, 1.4);
+  assert.ok(Math.abs(s.low - 1.35) < 1e-9, `low was ${s.low}`);
+  assert.ok(Math.abs(s.last - 1.35) < 1e-9, "a stray final print must not be the last price");
+  assert.ok(Math.abs(s.changePct - -3.5714) < 0.001, `change was ${s.changePct}`);
+  assert.equal(s.oddPrintsFiltered, 3);
+});
+
+test("volume and trade count still include every real fill", () => {
+  const s = summarizeTrades([...tape, ...strays]);
+  assert.equal(s.trades, 203);
+  assert.equal(s.volumeBase, 2003);
+});
+
+test("a clean tape loses nothing and the input order is left alone", () => {
+  const shuffled = [tape[5], tape[1], ...tape.slice(6)];
+  const { good } = filterOddPrints(shuffled);
+  assert.equal(good.length, shuffled.length);
+  assert.equal(shuffled[0], tape[5], "caller's array must not be re-sorted");
+});
+
+test("no trades → empty stats, not zeros dressed up as prices", () => {
+  const s = summarizeTrades([]);
+  assert.equal(s.trades, 0);
+  assert.equal(s.high, null);
+  assert.equal(s.last, null);
+  assert.equal(s.changePct, null);
+});
+
+test("depth counts only orders within the band around the price", () => {
+  const book = { bids: [{ price: 0.97, amount: 5 }, { price: 0.108, amount: 31_908 }], asks: [{ price: 1.02, amount: 7 }, { price: 1.05, amount: 2 }, { price: 1.2, amount: 90 }] };
+  assert.deepEqual(depthNear(book, 1, 5), { pct: 5, price: 1, bids: 5, asks: 9 });
+  assert.equal(depthNear(book, null, 5), null);
 });
 
 /* ═══ Part 4 — classic transaction building ═══════════════════════════ */

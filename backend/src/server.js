@@ -8,6 +8,7 @@ import {
   readPoolAccount,
   readWalletBalances,
   fundWithFriendbot,
+  depthNear,
   readOrderBook,
   readRecentTrades,
   readMarketStats24h,
@@ -269,7 +270,7 @@ async function handle(req, res, url) {
     try {
       const [price, book, trades, stats24h] = await Promise.all([
         getPrice(),
-        readOrderBook(12),
+        readOrderBook(200),
         readRecentTrades(20),
         readMarketStats24h(),
       ]);
@@ -288,6 +289,7 @@ async function handle(req, res, url) {
           bestBid,
           bestAsk,
           spread: bestBid != null && bestAsk != null ? bestAsk - bestBid : null,
+          near: depthNear(book, stats24h.last, 5),
         },
         recentTrades: trades,
         ts: Date.now(),

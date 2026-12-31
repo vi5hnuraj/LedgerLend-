@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { getHistory } from "./api.js";
 import { fmtToken, shortHash, timeAgo, fmtDate, short } from "./format.js";
 import AssetIcon from "./AssetIcon.jsx";
@@ -37,7 +38,7 @@ export default function Activity({ wallet, onToast, refreshKey }) {
         <p>Connect your Stellar wallet to see your supply, borrow, repay and collateral transaction history.</p>
         <div style={{ display: "flex", gap: 10 }}>
           <button className="primary" onClick={wallet.connect}>Connect Wallet</button>
-          <button className="sm" onClick={wallet.connectDemo}>Try demo account</button>
+          <button onClick={wallet.connectDemo}>Try demo account</button>
         </div>
       </div>
     );
@@ -48,7 +49,7 @@ export default function Activity({ wallet, onToast, refreshKey }) {
   for (const t of txs) counts[t.type] = (counts[t.type] || 0) + 1;
 
   return (
-    <div style={{ padding: "24px 24px 40px" }}>
+    <div>
       <div className="lp-stats">
         <div className="lp-stat-card">
           <div className="lp-stat-body">
@@ -68,7 +69,7 @@ export default function Activity({ wallet, onToast, refreshKey }) {
             <div className="lp-stat-value">{(counts.borrow || 0) + (counts.repay || 0)}</div>
           </div>
         </div>
-        <div className="lp-stat-card networth">
+        <div className="lp-stat-card">
           <div className="lp-stat-body">
             <div className="lp-stat-label">Account</div>
             <div className="lp-stat-value mono" style={{ fontSize: 22 }}>{short(wallet.account)}</div>
@@ -83,11 +84,11 @@ export default function Activity({ wallet, onToast, refreshKey }) {
             <h2>Transaction history</h2>
             <span className="sub">Every action on your LedgerLend lending account, with its real Stellar transaction hash</span>
           </div>
-          <div className="flabel-row" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <div className="filter-row">
             {TYPES.map((t) => (
               <button
                 key={t}
-                className={`sm ${filter === t ? "primary" : ""}`}
+                className={`chip-btn ${filter === t ? "on" : ""}`}
                 onClick={() => setFilter(t)}
               >
                 {t === "all" ? `All (${txs.length})` : `${t} (${counts[t] || 0})`}
@@ -101,14 +102,14 @@ export default function Activity({ wallet, onToast, refreshKey }) {
             {!loading && shown.length === 0 && (
               <div className="empty">
                 No transactions yet. Use the faucet and supply assets on the{" "}
-                <a className="xlink" href="/lend">Lend page →</a>
+                <Link to="/lend">Lend page →</Link>
               </div>
             )}
             {shown.map((t) => (
               <div className="entry" key={t.id}>
                 <div className="body">
                   <div className="l1">
-                    <span className={`side ${t.type === "repay" || t.type === "withdraw" ? "sell" : "buy"}`} style={{ marginRight: 8 }}>
+                    <span className={`side ${t.type === "repay" || t.type === "withdraw" ? "sell" : "buy"}`}>
                       {t.type.toUpperCase()}
                     </span>
                     {t.asset && <AssetIcon sym={t.asset} size={20} />}{" "}

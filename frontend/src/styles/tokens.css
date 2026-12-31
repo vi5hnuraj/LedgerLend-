@@ -1,0 +1,110 @@
+/* Colour tokens. Components use these names only, so a theme is one block. */
+:root {
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --radius: 8px;
+  --radius-sm: 6px;
+  --radius-xs: 4px;
+
+  --nav-h: 52px;
+  --tape-h: 30px;
+
+  /* Same in both themes */
+  --plot: #2962ff; /* line charts and drawings: not a market or button colour */
+  --up-solid: #089981;
+  --down-solid: #f23645;
+}
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f0f;
+  --gap: #2a2a2a;
+  --panel: #0f0f0f;
+  --raised: #1c1c1c;
+  --fill: #1c1c1c;
+  --hover: #262626;
+  --active: #333333;
+  --line: #2a2a2a;
+  --line-2: #424242;
+  --text: #dbdbdb;
+  --strong: #ffffff;
+  --muted: #a3a3a3;
+  --faint: #858585;
+
+  /* Main buttons are solid green, small ones a green-tinted black */
+  --accent: #1fb67a;
+  --accent-hover: #2cc98a;
+  --on-accent: #04140d;
+  --accent-soft: rgba(31, 182, 122, .18);
+  --link: #4fd6a0;
+  --btn: #14241c;
+  --btn-hover: #1a3026;
+  --btn-on: #1f3d2f;
+  --btn-line: #2c4a3b;
+  --btn-text: #e6f4ed;
+
+  --plot-soft: rgba(41, 98, 255, .22);
+  --up: #2bbfa5;
+  --up-soft: rgba(8, 153, 129, .18);
+  --down: #ff6b78;
+  --down-soft: rgba(242, 54, 69, .18);
+  --warn: #ffb14a;
+  --warn-soft: rgba(255, 152, 0, .16);
+
+  --grid: #1c1c1c;
+  --crosshair: #858585;
+  --study-1: #ffb14a;
+  --study-2: #b388ff;
+  --study-3: #4fc3f7;
+
+  --scrim: rgba(0, 0, 0, .65);
+  --shadow: 0 8px 28px rgba(0, 0, 0, .6);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --gap: #e6e6e6;
+  --panel: #ffffff;
+  --raised: #ffffff;
+  --fill: #f5f5f5;
+  --hover: #f0f0f0;
+  --active: #e3e3e3;
+  --line: #e6e6e6;
+  --line-2: #cfcfcf;
+  --text: #1a1a1a;
+  --strong: #000000;
+  --muted: #5c5c5c;
+  --faint: #707070;
+
+  /* Main buttons are solid green, small ones a green-tinted white */
+  --accent: #087f55;
+  --accent-hover: #066b47;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(8, 127, 85, .1);
+  --link: #06704a;
+  --btn: #edf7f2;
+  --btn-hover: #dff1e8;
+  --btn-on: #cdeadc;
+  --btn-line: #b9dccb;
+  --btn-text: #10291e;
+
+  --plot-soft: rgba(41, 98, 255, .12);
+  --up: #06786a;
+  --up-soft: rgba(8, 153, 129, .12);
+  --down: #cc2534;
+  --down-soft: rgba(242, 54, 69, .1);
+  --warn: #9a5b00;
+  --warn-soft: rgba(255, 152, 0, .14);
+
+  --grid: #f2f2f2;
+  --crosshair: #8a8a8a;
+  --study-1: #e67700;
+  --study-2: #7e57c2;
+  --study-3: #0288d1;
+
+  --scrim: rgba(0, 0, 0, .4);
+  --shadow: 0 8px 28px rgba(0, 0, 0, .16);
+}

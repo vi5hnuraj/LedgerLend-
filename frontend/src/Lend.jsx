@@ -5,19 +5,8 @@ import { fund } from "./api.js";
 import { executeAction } from "./tx.js";
 import { fmtNum, fmtUsd, fmtToken, fmtPct } from "./format.js";
 import AssetIcon from "./AssetIcon.jsx";
-import { MARKET_LOGOS, MARKET_GROUPS, PLANNED_MARKETS } from "./markets.js";
-
-// The lending table shows the supplied brand mark when we have one; anything
-// without a mark falls back to the generated AssetIcon disc.
-function MarketLogo({ sym, size = 40 }) {
-  const src = MARKET_LOGOS[sym];
-  if (!src) return <AssetIcon sym={sym} size={size} />;
-  return (
-    <span className="lp-logo" style={{ width: size, height: size }}>
-      <img src={src} alt="" loading="lazy" decoding="async" />
-    </span>
-  );
-}
+import Icon from "./icons.jsx";
+import { MARKET_GROUPS, PLANNED_MARKETS } from "./markets.js";
 
 export default function Lend({ wallet, markets, account, config, onToast, refresh }) {
   const { sym: urlSym } = useParams();
@@ -284,25 +273,24 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
         )}
 
         {wallet.account && (Number(amount) > 0 || tab === "borrow") && (
-          <div className="ap-info-row" style={{ borderTop: "none", paddingTop: 8 }}>
+          <div className="ap-info-row">
             <span className="k">≈ Value</span>
             <span className="v">{fmtUsd(amountUsd)}</span>
           </div>
         )}
 
         <div className="ap-note">
-          <span className="ap-note-icon">ⓘ</span>{" "}
           {wallet.mode === "demo"
             ? "Demo account signs transactions with a real Stellar testnet keypair. All values come from the pool contract on chain."
             : "Actions are signed with Freighter and settle on Stellar testnet. Values come from the pool contract on chain."}
         </div>
 
         <div className="divider" />
-        <button className="sm" style={{ width: "100%" }} disabled={!!busy} onClick={doFaucet}>
+        <button style={{ width: "100%" }} disabled={!!busy} onClick={doFaucet}>
           {busy === "faucet" ? "Funding…" : "Get real testnet XLM (Friendbot)"}
         </button>
         {!account?.usdcTrustline && (
-          <button className="sm" style={{ width: "100%", marginTop: 8 }} disabled={!!busy} onClick={doTrustline}>
+          <button style={{ width: "100%", marginTop: 8 }} disabled={!!busy} onClick={doTrustline}>
             {busy === "trustline" ? "Enabling…" : "Enable USDC (Circle testnet)"}
           </button>
         )}
@@ -318,13 +306,13 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
     const userSupplied = connected ? Number(account.supplied[detailSym] ?? 0) : 0;
     const userWallet = connected ? Number(account.wallet[detailSym] ?? 0) : 0;
     return (
-      <div className="lend-layout" style={{ marginTop: 24 }}>
+      <div className="lend-layout">
         <div className="lp-assets-card card">
           <div className="lp-assets-head">
             <div>
               <button className="ad-back" onClick={() => navigate("/lend")}>← All markets</button>
               <div className="lp-assets-title" style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
-                <AssetIcon sym={detailSym} size={40} />
+                <AssetIcon sym={detailSym} size={32} />
                 {asset.name} <span className="mr-tag">{detailSym}</span>
               </div>
               <div className="lp-assets-sub">
@@ -442,7 +430,7 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
         <div className="lp-stat-card">
           <div className="lp-stat-body">
             <div className="lp-stat-label">Available Liquidity</div>
-            <div className="lp-stat-value orange">{fmtUsd(totals.availableUsd ?? 0)}</div>
+            <div className="lp-stat-value">{fmtUsd(totals.availableUsd ?? 0)}</div>
             <div className="lp-stat-sub">USDC ready to borrow</div>
           </div>
         </div>
@@ -453,7 +441,7 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
             <div className="lp-stat-sub">Utilisation {fmtPct(totals.utilisationPct ?? 0)}</div>
           </div>
         </div>
-        <div className="lp-stat-card networth">
+        <div className="lp-stat-card">
           <div className="lp-stat-body">
             <div className="lp-stat-label">Net Worth</div>
             <div className="lp-stat-value">{connected ? fmtUsd(account.netWorthUsd) : "—"}</div>
@@ -483,7 +471,7 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
             </div>
             <div className="lp-assets-controls">
               <div className="lp-search">
-                <span className="lp-search-icon">⌕</span>
+                <Icon name="search" size={16} />
                 <input
                   type="text"
                   placeholder="Search assets (XLM, USDC)"
@@ -524,7 +512,7 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
                 return (
                   <div className="lp-row planned" key={s}>
                     <div className="lp-asset">
-                      <MarketLogo sym={s} size={40} />
+                      <AssetIcon sym={s} size={32} />
                       <div>
                         <div className="lp-asset-name">{s}</div>
                         <div className="lp-asset-meta">
@@ -565,7 +553,7 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
                   onClick={() => { setSelected(s); setTab("supply"); setAmount(""); }}
                 >
                   <div className="lp-asset">
-                    <MarketLogo sym={s} size={40} />
+                    <AssetIcon sym={s} size={32} />
                     <div>
                       <div
                         className="lp-asset-name mr-name-link"
@@ -638,7 +626,7 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
               onClick={() => { setTab("borrow"); setAmount(""); }}
             >
               <div className="lp-asset">
-                <MarketLogo sym="USDC" size={40} />
+                <AssetIcon sym="USDC" size={32} />
                 <div>
                   <div className="lp-asset-name mr-name-link" onClick={(e) => { e.stopPropagation(); setTab("borrow"); setAmount(""); }}>
                     Borrow USDC
