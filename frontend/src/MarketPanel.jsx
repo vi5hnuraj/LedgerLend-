@@ -32,25 +32,24 @@ export default function MarketPanel({ book, trades = [], refPrice = 0, error = n
   const [tab, setTab] = useState("book");
 
   const sides = useMemo(() => {
-    const bids = (book?.bids || []).slice(0, rows);
-    // Horizon returns the best ask first; reverse it so the best ask sits
-    // directly above the mid row, closest to the best bid below it.
-    const asks = (book?.asks || []).slice(0, rows).slice().reverse();
-    let cum = 0;
-    const bidRows = bids.map((b) => {
-      cum += Number(b.amount) || 0;
-      return { p: Number(b.price), a: Number(b.amount) || 0, cum };
-    });
-    cum = 0;
-    const askRows = asks.map((a) => {
-      cum += Number(a.amount) || 0;
-      return { p: Number(a.price), a: Number(a.amount) || 0, cum };
-    });
+    // Horizon returns both sides best price first, so size accumulates outwards
+    // from the mid on each side.
+    const accumulate = (levels) => {
+      let cum = 0;
+      return levels.slice(0, rows).map((l) => {
+        cum += Number(l.amount) || 0;
+        return { p: Number(l.price), a: Number(l.amount) || 0, cum };
+      });
+    };
+    const bidRows = accumulate(book?.bids || []);
+    // Reversed only for display: the best ask sits directly above the mid row,
+    // closest to the best bid below it.
+    const askRows = accumulate(book?.asks || []).reverse();
     // Each side is scaled to its own deepest level: a single whale order on
     // one side would otherwise flatten the other side's bars to nothing. The
     // TOTAL column still carries the true cumulative size.
     const maxBid = bidRows[bidRows.length - 1]?.cum || 0;
-    const maxAsk = askRows[askRows.length - 1]?.cum || 0;
+    const maxAsk = askRows[0]?.cum || 0;
     return { bidRows, askRows, maxBid, maxAsk };
   }, [book, rows]);
 
