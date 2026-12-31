@@ -73,7 +73,9 @@ Optional configuration lives in `backend/.env` (see `backend/.env.example`); the
 
 ---
 
-## 4. The LedgerVM integration (the actual innovation)
+## 4. Built on LedgerVM
+
+**LedgerVM is the infrastructure. LedgerLend is the app people use.** LedgerVM is a separate project that proves prices on Stellar, for any contract that needs one. LedgerLend is a lending market that puts those proven prices to work.
 
 A lending market is only as trustworthy as the price it marks collateral with. Most oracles ask you to trust a reporter. LedgerVM does not:
 
