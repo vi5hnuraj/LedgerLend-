@@ -501,32 +501,95 @@ export async function readCandles(intervalSec, target = 160) {
     return { interval: sec, candles: [], trades: 0, dropped: 0, trimmed: 0, dataQuality: emptyQuality, from: null, to: null };
   }
 
-  // Testnet order flow contains stray prints far from the market — a burst of
-  // fills at 0.7x the real price, or a single print 8% off the tape. They are
-  // genuine trades, but one of them stretches the chart's price scale until
-  // every real candle collapses into a flat line.
-  //
-  // Two passes, because the bad data comes in two shapes:
-  //   1. Level filter — a print more than 10% away from the median of the last
-  //      101 *accepted* prints is dropped. Anchoring on accepted prints only
-  //      means a 60-trade bad burst can never drag the anchor onto its own
-  //      level, while a real trend still tracks because the anchor follows it.
-  //      150 rejections in a row means the market genuinely moved: re-anchor
-  //      and accept them rather than losing the rest of the window.
-  //   2. Spike filter — a print more than 6% from the midpoint of its two
-  //      neighbours is a spike-and-revert, i.e. a bad fill. A one-way move
-  //      sits *at* that midpoint, so trends are never touched.
-  rows.sort((a, b) => a.ts - b.ts);
+  const { good, levelFiltered, spikeFiltered } = filterOddPrints(rows);
+  const dropped = rows.length - good.length;
 
-  const LEVEL_TOL = 0.1; // ±10% from the accepted-print anchor
-  const LEVEL_K = 101; // anchor = median of the last 101 accepted prints
-  const LEVEL_RERUN = 150; // sustained shift, not a bad cluster
-  const SPIKE_TOL = 0.06; // ±6% around the neighbour midpoint
+  // Genuine OHLCV from the accepted fills. These values are never rewritten.
+  const candles = aggregateCandles(good, sec);
 
-  const median = (values) => {
-    const s = values.slice().sort((a, b) => a - b);
-    return s[s.length >> 1];
+  // Pass 4 — wick display bounds. A market order walking the thin testnet book
+  // can genuinely fill 9% away from its bucket's level. The trade is real: it
+  // stays in the candle's body, in volume and in the real high/low sent to the
+  // client. For the chart only, wicks are clipped to nearby prints so one fill
+  // cannot flatten every other candle. The clipped bounds are returned as
+  // plotHigh/plotLow and the real high/low stay in high/low, so nothing is
+  // changed silently.
+  const plotInput = candles.map((c) => ({ ...c, prices: c.prices.slice() }));
+  const { candles: plotCandles, trimmed } = trimExtremeWicks(plotInput, sec);
+  let wickClippedCandles = 0;
+  const round = (v) => Number(v.toFixed(6));
+  const outCandles = candles.map((c, i) => {
+    const p = plotCandles[i];
+    const clipped = (p.wickTrimmed || 0) > 0;
+    if (clipped) wickClippedCandles += 1;
+    return {
+      time: c.time,
+      open: round(c.open),
+      high: round(c.high),
+      low: round(c.low),
+      close: round(c.close),
+      volume: round(c.volume),
+      trades: c.n,
+      plotHigh: round(p.high),
+      plotLow: round(p.low),
+      wickTrimmed: p.wickTrimmed || 0,
+    };
+  });
+  return {
+    interval: sec,
+    candles: outCandles,
+    trades: good.length,
+    dropped,
+    trimmed,
+    dataQuality: {
+      windowTrades: rows.length,
+      usedTrades: good.length,
+      oddPrintsFiltered: dropped,
+      levelFiltered,
+      spikeFiltered,
+      extremeWickPrints: trimmed,
+      wickClippedCandles,
+      wickTolerancePct: Number((wickTolerance(sec) * 100).toFixed(2)),
+      levelTolerancePct: LEVEL_TOL * 100,
+      spikeTolerancePct: SPIKE_TOL * 100,
+      levelWindow: LEVEL_K,
+      levelRerun: LEVEL_RERUN,
+    },
+    from: outCandles[0]?.time ?? null,
+    to: outCandles[outCandles.length - 1]?.time ?? null,
   };
+}
+
+const LEVEL_TOL = 0.1; // ±10% from the accepted-print anchor
+const LEVEL_K = 101; // anchor = median of the last 101 accepted prints
+const LEVEL_RERUN = 150; // sustained shift, not a bad cluster
+const SPIKE_TOL = 0.06; // ±6% around the neighbour midpoint
+
+const median = (values) => {
+  const s = values.slice().sort((a, b) => a - b);
+  return s[s.length >> 1];
+};
+
+/// Testnet order flow contains stray prints far from the market — a burst of
+/// fills at 0.7x the real price, or a single print 8% off the tape. They are
+/// genuine trades, but one of them stretches the chart's price scale until
+/// every real candle collapses into a flat line.
+///
+/// Two passes, because the bad data comes in two shapes:
+///   1. Level filter — a print more than 10% away from the median of the last
+///      101 *accepted* prints is dropped. Anchoring on accepted prints only
+///      means a 60-trade bad burst can never drag the anchor onto its own
+///      level, while a real trend still tracks because the anchor follows it.
+///      150 rejections in a row means the market genuinely moved: re-anchor
+///      and accept them rather than losing the rest of the window.
+///   2. Spike filter — a print more than 6% from the midpoint of its two
+///      neighbours is a spike-and-revert, i.e. a bad fill. A one-way move
+///      sits *at* that midpoint, so trends are never touched.
+///
+/// Takes [{ ts, price, amount }] and returns the kept prints, oldest first,
+/// with how many each pass removed. Pure function.
+export function filterOddPrints(prints) {
+  const rows = prints.slice().sort((a, b) => a.ts - b.ts);
 
   // The anchor starts from the *oldest* prints in the window, not the global
   // median: on a multi-month window the global median belongs to whatever era
@@ -598,65 +661,10 @@ export async function readCandles(intervalSec, target = 160) {
   // Counted once at the end so prints accepted by a level shift are never
   // double-counted as dropped. The two filters are reported separately so
   // the UI can explain exactly what each one removed.
-  const dropped = usedFallback ? 0 : rows.length - kept.length;
-  const levelFiltered = usedFallback ? 0 : rows.length - leveled.length;
-  const spikeFiltered = usedFallback ? 0 : leveled.length - kept.length;
-
-  good.sort((a, b) => a.ts - b.ts);
-
-  // Genuine OHLCV from the accepted fills. These values are never rewritten.
-  const candles = aggregateCandles(good, sec);
-
-  // Pass 4 — wick display bounds. A market order walking the thin testnet book
-  // can genuinely fill 9% away from its bucket's level. The trade is real: it
-  // stays in the candle's body, in volume and in the real high/low sent to the
-  // client. For the chart only, wicks are clipped to nearby prints so one fill
-  // cannot flatten every other candle. The clipped bounds are returned as
-  // plotHigh/plotLow and the real high/low stay in high/low, so nothing is
-  // changed silently.
-  const plotInput = candles.map((c) => ({ ...c, prices: c.prices.slice() }));
-  const { candles: plotCandles, trimmed } = trimExtremeWicks(plotInput, sec);
-  let wickClippedCandles = 0;
-  const round = (v) => Number(v.toFixed(6));
-  const outCandles = candles.map((c, i) => {
-    const p = plotCandles[i];
-    const clipped = (p.wickTrimmed || 0) > 0;
-    if (clipped) wickClippedCandles += 1;
-    return {
-      time: c.time,
-      open: round(c.open),
-      high: round(c.high),
-      low: round(c.low),
-      close: round(c.close),
-      volume: round(c.volume),
-      trades: c.n,
-      plotHigh: round(p.high),
-      plotLow: round(p.low),
-      wickTrimmed: p.wickTrimmed || 0,
-    };
-  });
   return {
-    interval: sec,
-    candles: outCandles,
-    trades: good.length,
-    dropped,
-    trimmed,
-    dataQuality: {
-      windowTrades: rows.length,
-      usedTrades: good.length,
-      oddPrintsFiltered: dropped,
-      levelFiltered,
-      spikeFiltered,
-      extremeWickPrints: trimmed,
-      wickClippedCandles,
-      wickTolerancePct: Number((wickTolerance(sec) * 100).toFixed(2)),
-      levelTolerancePct: LEVEL_TOL * 100,
-      spikeTolerancePct: SPIKE_TOL * 100,
-      levelWindow: LEVEL_K,
-      levelRerun: LEVEL_RERUN,
-    },
-    from: outCandles[0]?.time ?? null,
-    to: outCandles[outCandles.length - 1]?.time ?? null,
+    good: good.sort((a, b) => a.ts - b.ts),
+    levelFiltered: usedFallback ? 0 : rows.length - leveled.length,
+    spikeFiltered: usedFallback ? 0 : leveled.length - kept.length,
   };
 }
 
