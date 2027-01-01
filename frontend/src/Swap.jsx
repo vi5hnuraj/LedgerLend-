@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getQuote } from "./api.js";
 import { executeAction } from "./tx.js";
 import { fmtUsd, fmtToken, fmtPct } from "./format.js";
+import { spendable } from "./limits.js";
 import AssetIcon from "./AssetIcon.jsx";
 
 const SLIPPAGE_OPTIONS = [10, 50, 100]; // bps
@@ -25,7 +26,7 @@ export default function Swap({ wallet, markets, account, onToast, refresh }) {
   // The quote API is side-based: "sell" spends XLM, "buy" spends USDC.
   const side = from === "XLM" ? "sell" : "buy";
 
-  const maxPay = Number(account?.wallet?.[from] ?? 0);
+  const maxPay = spendable(account, from);
   const fromUsd = from === "USDC" ? 1 : xlmPrice;
   const toUsd = to === "USDC" ? 1 : xlmPrice;
 

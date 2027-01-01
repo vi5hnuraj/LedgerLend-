@@ -25,6 +25,7 @@
     "test:candles": "node scripts/test-candles.mjs",
     "test:leverage": "node scripts/test-leverage.mjs",
     "test:indicators": "node scripts/test-indicators.mjs",
+    "test:limits": "node scripts/test-limits.mjs",
     "seed:testnet": "cd backend && node scripts/seed-testnet.mjs"
   }
 }

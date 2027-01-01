@@ -4,6 +4,7 @@ import { getQuote } from "../api.js";
 import AssetIcon from "../AssetIcon.jsx";
 import Icon from "../icons.jsx";
 import { fmtPct, fmtToken, fmtUsd } from "../format.js";
+import { spendable } from "../limits.js";
 import { planLeverage, leverageSteps, MAX_LEVERAGE, MIN_LEVERAGE } from "../leverage.js";
 import { executeAction } from "../tx.js";
 import { DrawerHead } from "./panels.jsx";
@@ -81,9 +82,7 @@ export default function OrderTicket({
   /* ── derived ──────────────────────────────────────────────────────── */
   const payAsset = side === "buy" ? "USDC" : "XLM";
   const receiveAsset = side === "buy" ? "XLM" : "USDC";
-  const maxPay = side === "buy"
-    ? Number(account?.wallet?.USDC ?? 0)
-    : Number(account?.wallet?.XLM ?? 0);
+  const maxPay = spendable(account, payAsset);
 
   const minReceive = quote?.receiveAmount
     ? Number(quote.receiveAmount) * (1 - slippageBps / 10000)

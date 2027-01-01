@@ -8,6 +8,8 @@
 // would then look like*, so the ticket can show the numbers before you sign.
 
 // Pool parameters, in the same units the contract uses (basis points / 100).
+import { spendable } from "./limits.js";
+
 export const XLM_LTV = 0.65; // ltvBps 6500
 export const XLM_LIQ_THRESHOLD = 0.75; // liqThresholdBps 7500
 export const USDC_LIQ_THRESHOLD = 0.85; // liqThresholdBps 8500
@@ -55,7 +57,7 @@ export function planLeverage({ collateralXlm, leverage, xlmPrice, account, marke
   const exposureUsd = collUsd + borrowUsd;
   const effective = collUsd > 0 ? exposureUsd / collUsd : MIN_LEVERAGE;
 
-  const walletXlm = Math.max(0, Number(account?.wallet?.XLM) || 0);
+  const walletXlm = spendable(account, "XLM");
   const walletUsdc = Math.max(0, Number(account?.wallet?.USDC) || 0);
 
   // Remaining capacity after posting this collateral: existing room plus the

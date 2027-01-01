@@ -4,6 +4,7 @@ import { ASSETS, ASSET_SYMBOLS } from "./config.js";
 import { fund } from "./api.js";
 import { executeAction } from "./tx.js";
 import { fmtNum, fmtUsd, fmtToken, fmtPct } from "./format.js";
+import { maxAmount } from "./limits.js";
 import AssetIcon from "./AssetIcon.jsx";
 import Icon from "./icons.jsx";
 import { MARKET_GROUPS, PLANNED_MARKETS } from "./markets.js";
@@ -48,15 +49,7 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
   // number nothing has verified.
   const tokenPrice = (s) => (s === "XLM" ? xlmPrice : s === "USDC" ? 1 : null);
 
-  const maxFor = (s) => {
-    if (!account) return 0;
-    if (tab === "supply") return Number(account.wallet[s] ?? 0);
-    if (tab === "withdraw") return Number(account.supplied[s] ?? 0);
-    if (tab === "borrow") return Number(account.borrowPower ?? 0);
-    if (tab === "repay") return Math.min(Number(account.debtUsd ?? 0), Number(account.wallet.USDC ?? 0));
-    return 0;
-  };
-  const max = maxFor(activeSym);
+  const max = maxAmount(tab, { account, sym: activeSym, reserve: activeReserve });
   const pct = (p) => setAmount(String(Math.floor(((max * p) / 100) * 1e7) / 1e7));
   const amountUsd = (Number(amount) || 0) * tokenPrice(activeSym);
 
@@ -187,6 +180,7 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
               Available: {fmtToken(max, 4)} {activeSym}
               {tab === "repay" ? " (min of debt and wallet)" : ""}
               {activeSym === "XLM" && tab !== "repay" ? ` (${fmtUsd(max * xlmPrice)})` : ""}
+              {tab === "withdraw" && connected && max < Number(account.supplied[activeSym]) ? " · the rest backs your loan" : ""}
             </span>
             <button type="button" className="ap-max-btn" onClick={() => pct(100)}>MAX</button>
           </div>
@@ -241,7 +235,7 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
           </div>
           <div className="ap-sum-row highlight">
             <span className="k">{tab === "borrow" ? "Available to borrow" : "Remaining borrowing power"}</span>
-            <span className="v green">{connected ? fmtUsd(account.borrowPowerUsd) : "—"}</span>
+            <span className="v green">{connected ? fmtUsd(tab === "borrow" ? max : account.borrowPowerUsd) : "—"}</span>
           </div>
         </div>
 
