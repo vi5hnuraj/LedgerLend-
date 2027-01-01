@@ -65,10 +65,10 @@ backend/
   src/stellar.js                 # Soroban RPC reads
   src/ledgerVm.js                # proof artifacts + journal decoding
   src/lending.js                 # on-chain views + transaction preparation
+  src/activity.js                # Activity feed, read from Horizon
   src/server.js                  # REST API
   src/index.js                   # entry point
   data/proofs/                   # LedgerVM proof artifacts
-  data/txlog.json                # Activity feed: real tx hashes (runtime, gitignored)
 frontend/
   src/App.jsx                    # layout + routing + data loading
   src/Lend.jsx                   # markets + action panel + asset detail
@@ -103,9 +103,7 @@ Every UI action is a real Stellar testnet transaction — there is no local ledg
 1. The browser POSTs `{ user, mode, action, ... }` to `/api/prepare`.
 2. The backend validates inputs (amount > 0, 7-decimal precision, wallet balance, trustline), builds the Soroban or classic transaction and **simulates it** against testnet RPC. A contract failure (over-borrow, unhealthy withdraw, stale price) returns HTTP 400/502 with the contract's message.
 3. **Demo mode:** the backend signs with the demo testnet keypair and submits immediately. **Wallet mode:** the unsigned XDR goes back to the browser, your wallet signs it, and the browser POSTs it to `/api/submit`.
-4. On success the tx hash is appended to `backend/data/txlog.json` — the Activity feed reads this file, so every row is a hash you can look up on stellar.expert.
-
-Delete `data/txlog.json` to clear the Activity feed. It never affects balances or positions; those always come from the deployed pool contract.
+4. The Activity feed reads the account's operations back from Horizon, so every row is a transaction you can look up on stellar.expert. Nothing is stored on the backend, and the history is the same on every machine.
 
 ## 7. Tests & Checks
 

@@ -36,7 +36,5 @@ export const config = {
   admin: process.env.ADMIN_ADDRESS || deployment?.admin || null,
   usdcIssuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
   deployment,
-  dataDir: path.join(repoRoot, "backend", "data"),
-  stateFile: path.join(repoRoot, "backend", "data", "state.json"),
   proofsDir: path.join(repoRoot, "backend", "data", "proofs"),
 };

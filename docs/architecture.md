@@ -15,7 +15,7 @@ flowchart TB
         TX["Transaction builder\n(prepare → sign → submit)"]
         DEX["Stellar DEX reader\norder book / trades / swap quote"]
         PROOF["LedgerVM proof explorer"]
-        LOG["Activity log\nbackend/data/txlog.json"]
+        LOG["Activity reader\naccount operations"]
     end
 
     subgraph Stellar["Stellar Testnet"]
@@ -38,6 +38,7 @@ flowchart TB
     TX -->|"classic ops (swap, trustline)"| HZN
     TX -->|"invoke contract"| POOL
     DEX --> HZN
+    LOG --> HZN
     RPC -->|"simulate: fresh_price()"| PRICE
     RPC -->|"simulate: price(), reserves(), account()"| POOL
     POOL -->|"invoke fresh_price()"| PRICE

@@ -24,9 +24,8 @@ import {
   accountView,
   attachAccount,
   prepareAction,
-  appendLog,
-  history,
 } from "./lending.js";
+import { readActivity } from "./activity.js";
 import { listProofs, getProof } from "./ledgerVm.js";
 import { TransactionBuilder } from "@stellar/stellar-sdk";
 
@@ -259,7 +258,7 @@ async function handle(req, res, url) {
       const user = url.searchParams.get("user");
       if (user) requireAddress(user);
       const limit = Math.min(Number(url.searchParams.get("limit") || 100), 500);
-      return json(res, 200, { transactions: history(user, limit) });
+      return json(res, 200, { transactions: user ? await readActivity(user, limit) : [] });
     } catch (e) {
       return json(res, e.status || 500, { error: e.message });
     }
@@ -384,19 +383,7 @@ async function handle(req, res, url) {
         throw new HttpError(400, "Could not decode the signed transaction");
       }
       const r = await submitTx(tx);
-      const meta = body.log && typeof body.log === "object" ? body.log : {};
-      const user = tx.source;
-      const log = appendLog({
-        user,
-        mode: typeof body.mode === "string" && body.mode ? body.mode.slice(0, 16) : "wallet",
-        type: String(meta.type || "contract").slice(0, 24),
-        asset: meta.asset ? String(meta.asset).slice(0, 12) : null,
-        amount: meta.amount != null ? String(meta.amount).slice(0, 24) : null,
-        detail: String(meta.detail || "Stellar testnet transaction").slice(0, 200),
-        hash: r.hash,
-        status: r.status,
-      });
-      return json(res, 200, { ...r, log });
+      return json(res, 200, r);
     } catch (e) {
       return json(res, e.status || 500, { error: e.message });
     }
@@ -407,18 +394,6 @@ async function handle(req, res, url) {
       const body = await readBody(req);
       const user = requireAddress(body.user);
       const r = await fundWithFriendbot(user);
-      if (r.ok) {
-        appendLog({
-          user,
-          mode: body.mode || null,
-          type: "faucet",
-          asset: "XLM",
-          amount: "10000",
-          detail: "Funded with real testnet XLM (Friendbot)",
-          hash: r.hash || null,
-          status: "SUCCESS",
-        });
-      }
       return json(res, 200, r);
     } catch (e) {
       return json(res, e.status || 500, { error: e.message });

@@ -60,7 +60,7 @@ Then call `__constructor(admin, oracle, xlm_sac, usdc_sac)` with the LedgerVM pr
 
 ## 5. Backend & Frontend Deployment
 
-- **Backend:** Node.js ≥ 22. Run `npm start` in `backend/` (default port `8787`, override with `PORT`). Set `SOROBAN_RPC_URL` and the contract addresses if you redeploy. The activity log persists in `backend/data/txlog.json` (runtime, gitignored). The demo runner checks the ports first and stops with a clear error when `PORT` or `WEB_PORT` is busy.
+- **Backend:** Node.js ≥ 22. Run `npm start` in `backend/` (default port `8787`, override with `PORT`). Set `SOROBAN_RPC_URL` and the contract addresses if you redeploy. The backend stores nothing on disk: balances, positions and the activity feed are all read from Stellar. The demo runner checks the ports first and stops with a clear error when `PORT` or `WEB_PORT` is busy.
 - **Frontend:** `cd frontend && npm run build` produces `dist/`. Set `VITE_API_URL` at build time to the backend's public URL. `frontend/vercel.json` contains SPA rewrites for static hosting.
 
 ## 6. Testnet Limits

@@ -2,8 +2,6 @@
 // Every number comes from Stellar testnet: pool reserves/account state from the
 // deployed Soroban contract, wallet balances from Horizon and the XLM price
 // from LedgerVM.
-import fs from "node:fs";
-import path from "node:path";
 import { config } from "./config.js";
 import { HttpError } from "./errors.js";
 import {
@@ -32,41 +30,6 @@ const scI128 = (v) => nativeToScVal(BigInt(v), { type: "i128" });
 const scAsset = (asset) => xdr.ScVal.scvU32(asset === "XLM" ? 0 : 1);
 const scBool = (b) => xdr.ScVal.scvBool(Boolean(b));
 const isAddress = (v) => typeof v === "string" && /^G[A-Z2-7]{55}$/.test(v);
-
-// ── Transaction log (real Stellar tx hashes submitted through LedgerLend) ────────
-const logFile = path.join(config.dataDir, "txlog.json");
-function readLog() {
-  try {
-    const rows = JSON.parse(fs.readFileSync(logFile, "utf8"));
-    return Array.isArray(rows) ? rows : [];
-  } catch {
-    return [];
-  }
-}
-export function appendLog(entry) {
-  const rows = readLog();
-  const row = {
-    id: `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-    ts: Date.now(),
-    user: entry.user,
-    mode: entry.mode || null,
-    type: entry.type || "contract",
-    asset: entry.asset || null,
-    amount: entry.amount ?? null,
-    detail: entry.detail || "Stellar testnet transaction",
-    hash: entry.hash || null,
-    status: entry.status || "SUCCESS",
-  };
-  rows.unshift(row);
-  if (rows.length > 1000) rows.length = 1000;
-  fs.mkdirSync(path.dirname(logFile), { recursive: true });
-  fs.writeFileSync(logFile, JSON.stringify(rows, null, 2));
-  return row;
-}
-export function history(user, limit = 100) {
-  const rows = readLog();
-  return (user ? rows.filter((r) => r.user === user) : rows).slice(0, limit);
-}
 
 // ── Views ───────────────────────────────────────────────────────────────────
 
@@ -350,8 +313,7 @@ export async function prepareAction(body) {
   if (mode === "demo") {
     tx.sign(DEMO_KEYPAIR);
     const r = await submitTx(tx);
-    const row = appendLog({ user, mode, ...log, hash: r.hash, status: r.status });
-    return { done: true, ...r, log: row };
+    return { done: true, ...r, log: { user, mode, ...log } };
   }
   return { done: false, xdr: tx.toXDR(), networkPassphrase: NETWORK, log };
 }
