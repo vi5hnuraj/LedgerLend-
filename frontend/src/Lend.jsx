@@ -452,7 +452,7 @@ export default function Lend({ wallet, markets, account, config, onToast, refres
                   <span>Debt {fmtUsd(account.debtUsd)}</span>
                 </>
               ) : (
-                <span>Connect wallet to view your account</span>
+                <span>{wallet.account ? "Loading your account…" : "Connect wallet to view your account"}</span>
               )}
             </div>
           </div>

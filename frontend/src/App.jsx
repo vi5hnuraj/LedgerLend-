@@ -32,21 +32,25 @@ export default function App() {
     getConfig().then(setConfig).catch((e) => setError(e.message));
   }, []);
 
-  const loadMarkets = useCallback(async () => {
-    try {
-      const data = await getMarkets(wallet.account || undefined);
-      setMarkets(data);
-      setError(null);
-    } catch (e) {
-      setError(e.message);
-    }
-  }, [wallet.account]);
-
   useEffect(() => {
-    loadMarkets();
-    const id = setInterval(loadMarkets, 20_000);
-    return () => clearInterval(id);
-  }, [loadMarkets, refreshKey]);
+    // Opening the page asks once without an account and again with the saved
+    // one. An answer to an older question must not replace a newer one, or the
+    // account disappears until the next refresh.
+    let outdated = false;
+    const load = async () => {
+      try {
+        const data = await getMarkets(wallet.account || undefined);
+        if (outdated) return;
+        setMarkets(data);
+        setError(null);
+      } catch (e) {
+        if (!outdated) setError(e.message);
+      }
+    };
+    load();
+    const id = setInterval(load, 20_000);
+    return () => { outdated = true; clearInterval(id); };
+  }, [wallet.account, refreshKey]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -59,7 +63,7 @@ export default function App() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const account = markets?.account || null;
+  const account = (wallet.account && markets?.account) || null;
   const openSearch = () => setSearchOpen(true);
   const shared = { wallet, markets, account, config, onToast: flash, refresh };
 
