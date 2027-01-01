@@ -158,6 +158,19 @@ export async function readPoolAccount(user) {
   };
 }
 
+/// XLM an account can actually send. Stellar locks 0.5 XLM for the account twice
+/// and once for each thing it holds, such as the USDC trustline; 1 XLM more is
+/// left for fees, and room for a USDC trustline a swap may have to add.
+export function spendableXlm(acc) {
+  const native = acc.balances.find((b) => b.asset_type === "native");
+  if (!native) return "0";
+  const entries = 2 + (acc.subentry_count || 0) + (acc.num_sponsoring || 0) - (acc.num_sponsored || 0);
+  const locked = BigInt(entries + 3) * 5_000_000n + parseBalance(native.selling_liabilities);
+  const free = parseBalance(native.balance) - locked;
+  return free > 0n ? fmtUnits(free) : "0";
+}
+const parseBalance = (v) => BigInt(String(v || "0").replace(".", ""));
+
 /// Real wallet balances from Horizon: native testnet XLM + Circle testnet USDC.
 export async function readWalletBalances(address) {
   try {
@@ -168,14 +181,18 @@ export async function readWalletBalances(address) {
     );
     return {
       xlm: xlm ? xlm.balance : "0",
+      xlmSpendable: spendableXlm(acc),
       usdc: usdc ? usdc.balance : "0",
       exists: true,
       usdcTrustline: Boolean(usdc),
     };
   } catch {
-    return { xlm: "0", usdc: "0", exists: false, usdcTrustline: false };
+    return { xlm: "0", xlmSpendable: "0", usdc: "0", exists: false, usdcTrustline: false };
   }
 }
+
+export const notEnoughXlm = (w) =>
+  `Not enough XLM in your wallet (you can use ${Number(w.xlmSpendable).toFixed(4)} XLM; the rest covers Stellar's reserve and fees).`;
 
 /// Fund a new testnet account with real testnet XLM from Friendbot.
 export async function fundWithFriendbot(address) {

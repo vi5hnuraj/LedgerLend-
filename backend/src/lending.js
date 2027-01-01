@@ -14,6 +14,7 @@ import {
   parseUnits,
   toNum,
   readWalletBalances,
+  notEnoughXlm,
   buildContractCallTx,
   buildClassicTx,
   buildSwapTx,
@@ -178,6 +179,7 @@ export function accountView(price, poolAcct, wallet) {
       XLM_usd: walletXlm * xlmPrice,
       USDC_usd: walletUsdc,
     },
+    spendable: { XLM: wallet?.xlmSpendable ?? "0", USDC: wallet?.usdc ?? "0" },
     supplied: {
       XLM: fmtUnits(xlmSupplied),
       USDC: fmtUnits(usdcSupplied),
@@ -245,9 +247,9 @@ export async function prepareAction(body) {
       if (asset === "USDC" && !w.usdcTrustline) {
         throw new HttpError(400, "USDC trustline is missing. Enable USDC first, then supply USDC.");
       }
-      const have = Number(asset === "XLM" ? w.xlm : w.usdc);
-      if (have < Number(amountStr)) {
-        throw new HttpError(400, `Not enough ${asset} in your wallet (you have ${have.toFixed(4)} ${asset}).`);
+      if (asset === "XLM" && Number(w.xlmSpendable) < Number(amountStr)) throw new HttpError(400, notEnoughXlm(w));
+      if (asset === "USDC" && Number(w.usdc) < Number(amountStr)) {
+        throw new HttpError(400, `Not enough USDC in your wallet (you have ${Number(w.usdc).toFixed(4)} USDC).`);
       }
     }
     tx = await buildContractCallTx(user, action, [scAddr(user), scAsset(asset), scI128(units)]);
