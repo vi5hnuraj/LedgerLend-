@@ -277,6 +277,46 @@ export async function loadAccount(address) {
   }
 }
 
+// What the pool's accrue() writes when it adds interest.
+const ACCRUAL_KEYS = [
+  new Contract(config.poolAddress).getFootprint(), // holds LastAccrual
+  ...["TotalDebt", "TotalUsdc", "BorrowIndex", "UsdcIndex"].map((name) =>
+    xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: new Address(config.poolAddress).toScAddress(),
+        key: xdr.ScVal.scvVec([nativeToScVal(name, { type: "symbol" })]),
+        durability: xdr.ContractDataDurability.persistent,
+      })
+    )
+  ),
+];
+const ACCRUAL_COST = { instructions: 1_000_000, writeBytes: 1_500, fee: 100_000 }; // what is not used is refunded
+
+/// The pool adds interest once per ledger. A call simulated in the ledger of
+/// the last pool action skips that step, so its footprint lacks the records
+/// the step needs, and the call fails when it lands a ledger later. Declare
+/// them always. Changes `sim` and returns it.
+export function declareAccrual(sim) {
+  const data = sim.transactionData;
+  const id = (key) => key.toXDR("base64");
+  const written = new Set(data.getReadWrite().map(id));
+  const missing = ACCRUAL_KEYS.filter((key) => !written.has(id(key)));
+  if (missing.length === 0) return sim;
+
+  const moved = new Set(missing.map(id));
+  data.setFootprint(
+    data.getReadOnly().filter((key) => !moved.has(id(key))),
+    [...data.getReadWrite(), ...missing]
+  );
+  const built = data.build();
+  const { instructions, diskReadBytes, writeBytes } = built.resources;
+  const fee = Number(sim.minResourceFee) + ACCRUAL_COST.fee;
+  data.setResources(instructions + ACCRUAL_COST.instructions, diskReadBytes, writeBytes + ACCRUAL_COST.writeBytes);
+  data.setResourceFee(fee);
+  sim.minResourceFee = String(fee);
+  return sim;
+}
+
 /// Build + simulate + assemble a call to the LedgerLend lending pool contract.
 export async function buildContractCallTx(user, method, args) {
   const account = await loadAccount(user);
@@ -296,7 +336,7 @@ export async function buildContractCallTx(user, method, args) {
   if (rpc.Api.isSimulationError(sim)) {
     throw new HttpError(400, decodeChainError(sim.error));
   }
-  tx = rpc.assembleTransaction(tx, sim).build();
+  tx = rpc.assembleTransaction(tx, declareAccrual(sim)).build();
   return tx;
 }
 
