@@ -6,6 +6,7 @@ LedgerLend is a **lending and borrowing market built on Stellar**. The XLM/USDC 
 
 You connect a Stellar wallet, supply XLM or USDC, enable collateral, borrow USDC against it, repay, withdraw, trade on the Stellar DEX, and watch your health factor — while the price behind every one of those decisions is verifiable on-chain.
 
+> **Live app:** **[ledgerlend.vercel.app](https://ledgerlend.vercel.app)** — click **Demo** to try it without a wallet.
 > **Built for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail)** — ZK + oracles + DeFi on Stellar.
 > **Network:** Stellar **Testnet** (`Test SDF Network ; September 2015`). Testnet XLM and Circle testnet USDC have no real value.
 
@@ -21,7 +22,7 @@ Everything in this table was checked by running it, not by reading code.
 | Contract unit tests (17) | **Pass** | `npm run test` → supply/borrow/repay/withdraw, interest, liquidation, liquidity and oracle guards, invalid amounts, authorization |
 | LedgerVM oracle on testnet | **Live** | price contract `CA2OE3AH…EQLE`, verifier `CACIYXDY…P6GU` |
 | Pool reads the live LedgerVM price on-chain | **Verified** | `stellar contract invoke … -- price` returns TWAP `156592268940953`, journal `1ce608b6b9…75cd6e` |
-| Frontend (Trade / Lend / Positions / Activity / Proofs) | **Runs** | `npm run demo` → http://localhost:5173 |
+| Frontend (Trade / Lend / Positions / Activity / Proofs) | **Live** | [ledgerlend.vercel.app](https://ledgerlend.vercel.app), or `npm run demo` → http://localhost:5173 |
 | Every UI action is a **real testnet transaction** | **Yes** | Demo mode signs with a testnet demo key; wallet mode (Stellar Wallets Kit: Freighter, xBull, Varial, Lobstr…) returns an XDR for your wallet to sign. Hashes land in Activity. |
 | Stellar DEX market (order book, depth, trades, swap) | **Live** | Horizon `order_book` + `trades` for XLM/USDC, path-payment swaps with slippage protection |
 | Proof explorer | **Local integrity checks** | journal decode, digest, selector, image ID, schema, limits. The **full Groth16 verification happens on-chain** in LedgerVM's verifier contract. |

@@ -63,6 +63,23 @@ Then call `__constructor(admin, oracle, xlm_sac, usdc_sac)` with the LedgerVM pr
 - **Backend:** Node.js ≥ 22. Run `npm start` in `backend/` (default port `8787`, override with `PORT`). Set `SOROBAN_RPC_URL` and the contract addresses if you redeploy. The backend stores nothing on disk: balances, positions and the activity feed are all read from Stellar. The demo runner checks the ports first and stops with a clear error when `PORT` or `WEB_PORT` is busy.
 - **Frontend:** `cd frontend && npm run build` produces `dist/`. Set `VITE_API_URL` at build time to the backend's public URL. `frontend/vercel.json` contains SPA rewrites for static hosting.
 
+### The hosted site
+
+[ledgerlend.vercel.app](https://ledgerlend.vercel.app) runs the whole app as one Vercel project, set up by [`vercel.json`](../vercel.json):
+
+- The frontend is served as static files from `frontend/dist`.
+- The backend runs as one function, [`api/index.mjs`](../api/index.mjs), at `/api/*` on the same address. It uses the same request handler as `npm start`.
+- Market data is cached at the edge for 10 to 30 seconds. Account data, quotes and transactions are never cached.
+
+To publish a new version from the repository root:
+
+```bash
+npx vercel link --project ledgerlend   # first time only
+npx vercel deploy --prod
+```
+
+No secrets or environment variables are needed.
+
 ## 6. Testnet Limits
 
 - Testnet XLM/USDC have no real value.
