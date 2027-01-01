@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { getQuote } from "../api.js";
 import AssetIcon from "../AssetIcon.jsx";
 import Icon from "../icons.jsx";
-import { fmtPct, fmtToken, fmtUsd } from "../format.js";
+import { fmtPct, fmtToken, fmtUsd, usdcPerXlm } from "../format.js";
 import { spendable } from "../limits.js";
 import { planLeverage, leverageSteps, MAX_LEVERAGE, MIN_LEVERAGE } from "../leverage.js";
 import { executeAction } from "../tx.js";
@@ -459,7 +459,7 @@ export default function OrderTicket({
         <div className="tw-quote">
           <div className="tw-qrow">
             <span className="k">Rate</span>
-            <span className="v">{quote ? `${fmtUsd(quote.rate, 4)} ${receiveAsset}/${payAsset}` : "—"}</span>
+            <span className="v">{quote ? `1 XLM = ${fmtUsd(usdcPerXlm(quote), 4)}` : "—"}</span>
           </div>
           <div className="tw-qrow">
             <span className="k">Execution vs oracle</span>
@@ -531,7 +531,7 @@ export default function OrderTicket({
             <div className="modal-rows">
               <div className="modal-row">
                 <span className="modal-k">Rate</span>
-                <span className="modal-v">{fmtUsd(quote.rate, 4)} {receiveAsset} per {payAsset}</span>
+                <span className="modal-v">1 XLM = {fmtUsd(usdcPerXlm(quote), 4)}</span>
               </div>
               <div className="modal-row">
                 <span className="modal-k">Slippage tolerance</span>

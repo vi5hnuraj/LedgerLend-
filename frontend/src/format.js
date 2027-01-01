@@ -17,6 +17,9 @@ export const fmtUsd = (value, dp = 2) => {
 
 export const fmtToken = (value, dp = 4) => fmtNum(value, dp);
 
+// A quote's price the way the rest of the app shows it: USDC for one XLM.
+export const usdcPerXlm = (quote) => (quote.payAsset === "XLM" ? quote.rate : 1 / quote.rate);
+
 export const fmtPct = (value, dp = 2) => {
   if (value == null || Number.isNaN(Number(value))) return "—";
   return `${Number(value).toFixed(dp)}%`;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getQuote } from "./api.js";
 import { executeAction } from "./tx.js";
-import { fmtUsd, fmtToken, fmtPct } from "./format.js";
+import { fmtUsd, fmtToken, fmtPct, usdcPerXlm } from "./format.js";
 import { spendable } from "./limits.js";
 import AssetIcon from "./AssetIcon.jsx";
 
@@ -227,7 +227,7 @@ export default function Swap({ wallet, markets, account, onToast, refresh }) {
           <div className="sw-meta">
             <span className="rate">
               {quote
-                ? `${fmtUsd(quote.rate, 4)} ${to}/${from}`
+                ? `1 XLM = ${fmtUsd(usdcPerXlm(quote), 4)}`
                 : xlmPrice > 0
                   ? `1 XLM = ${fmtUsd(xlmPrice, 4)}`
                   : "—"}
