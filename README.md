@@ -12,6 +12,28 @@ You connect a Stellar wallet, supply XLM or USDC, enable collateral, borrow USDC
 
 ---
 
+## LedgerLend is built on LedgerVM
+
+**LedgerVM proves the price. LedgerLend puts it to work.**
+
+| Project | What it is | Links |
+|---|---|---|
+| **LedgerVM** | The infrastructure. It proves the XLM/USDC price from signed Stellar ledgers, and any Stellar contract can read the result. | [Code](https://github.com/aagneye/ledgerVM) · [Live site](https://ledgervm.vercel.app) |
+| **LedgerLend** (this repository) | The app people use. A lending market, and the first app built on LedgerVM. | [Code](https://github.com/vi5hnuraj/LedgerLend-) · [Live app](https://ledgerlend.vercel.app) |
+
+They are two separate projects with separate code, connected by one contract call on Stellar: LedgerLend's pool calls `fresh_price()` on LedgerVM's price contract. Borrowing limits, health factors, liquidations, and withdrawals while you have a loan all use the price that comes back.
+
+**Check the connection yourself:**
+
+- **In the code:** `read_price()` in [`contracts/lending-pool/src/lib.rs`](contracts/lending-pool/src/lib.rs#L267)
+- **On Stellar testnet:** the [LedgerLend pool](https://stellar.expert/explorer/testnet/contract/CAHDDD47ICAXNEDNUSWCPA3RGE2L5ZHM6YYSQ4ZXO3KTV53T26XYANJW) reads the [LedgerVM price contract](https://stellar.expert/explorer/testnet/contract/CA2OE3AHOD3H5OYHA7Z7HMWNT74UFEUBJKWJV2SIWBDKY62LQPLREQLE)
+- **The proof:** the [transaction](https://stellar.expert/explorer/testnet/tx/950797e5241f3e5be4d0e3d5d3abab9a27f02e4e19d763811b32c505aeff4b5d) where LedgerVM's contract checked and accepted the price
+- **In the app:** the [Proofs page](https://ledgerlend.vercel.app/proofs) shows the ledgers, the trades and the fingerprint behind the price
+
+How it works, step by step, is in [§4](#4-built-on-ledgervm).
+
+---
+
 ## 1. What actually runs (read this first)
 
 Everything in this table was checked by running it, not by reading code.
