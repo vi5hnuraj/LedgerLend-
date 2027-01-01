@@ -108,7 +108,8 @@ ledgerlend/
 │   └── deployments/testnet.json    # deployed contract addresses
 ├── backend/                        # Node.js API (port 8787)
 │   ├── src/stellar.js              # Soroban RPC / Horizon reads, tx building & submission, DEX book + swaps
-│   ├── src/lending.js              # views (market/account), action preparation, activity log
+│   ├── src/lending.js              # views (market/account), action preparation
+│   ├── src/activity.js             # account history, read from Horizon
 │   ├── src/ledgerVm.js             # LedgerVM proof artifacts, journal decode, integrity checks
 │   ├── src/server.js               # REST API
 │   └── data/proofs/                # real LedgerVM proof artifacts (Apache-2.0)
