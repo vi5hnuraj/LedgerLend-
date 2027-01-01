@@ -1,4 +1,5 @@
-export const API = import.meta.env.VITE_API_URL || "http://localhost:8787";
+// An empty VITE_API_URL means the API is served from the same address as the page.
+export const API = import.meta.env.VITE_API_URL ?? "http://localhost:8787";
 
 export const ASSETS = {
   XLM: {

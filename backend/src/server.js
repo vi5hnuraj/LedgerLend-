@@ -403,14 +403,19 @@ async function handle(req, res, url) {
   return json(res, 404, { error: "not found" });
 }
 
+/// One request in, one response out. Used by the local server below and by the
+/// hosted function in api/index.mjs.
+export async function handleRequest(req, res) {
+  try {
+    await handle(req, res, new URL(req.url, "http://localhost"));
+  } catch (error) {
+    if (!res.headersSent) json(res, 500, { error: error.message || String(error) });
+    else res.end();
+  }
+}
+
 export function startServer() {
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url, "http://localhost");
-    handle(req, res, url).catch((error) => {
-      if (!res.headersSent) json(res, 500, { error: error.message || String(error) });
-      else res.end();
-    });
-  });
+  const server = http.createServer(handleRequest);
   server.listen(config.port, () => {
     console.log(`[api] http://localhost:${config.port}`);
   });

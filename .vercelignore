@@ -1,0 +1,10 @@
+# Not needed to run the site. This file replaces .gitignore for uploads, so
+# private and generated files are listed here too.
+.env
+.env.*
+.claude
+demo-video
+docs
+contracts/target
+contracts/lending-pool
+dist

@@ -466,6 +466,10 @@ function keepDrainingTradeStore() {
     .finally(() => { backgroundDrain = null; });
 }
 
+/// The background fill in progress, or null. A hosted function is paused once it
+/// has answered, so its host needs this to let the fill finish first.
+export const pendingBackgroundWork = () => backgroundDrain;
+
 /// Aggregate real XLM/USDC DEX trades into OHLC candles for the trade chart.
 /// `intervalSec` is the bucket size (300 … 2 592 000 for 5m … 1M).
 export async function readCandles(intervalSec, target = 160) {
