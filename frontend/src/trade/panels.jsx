@@ -204,16 +204,23 @@ export function TradeHistory({ connected, trades }) {
 
 export function DataQuality({ quality: q, candleCount, label }) {
   if (!q) return <div className="empty">Data quality details load with the candles.</div>;
-  const rows = [
+  const fromBars = q.sourceBars != null; // long charts start from Stellar's own bars, not single trades
+  const rows = fromBars ? [
+    ["Window trades", q.windowTrades, "All real Stellar DEX fills inside the requested interval window."],
+    ["Source bars", q.sourceBars, `${q.sourceBarMinutes}-minute bars from Stellar's Horizon API that these candles are built from.`],
+    ["Odd prices left out", q.oddPrintsFiltered, `Open, high, low or close prices more than ${q.levelTolerancePct}% away from the bars around them. Their trades still count in the volume.`],
+  ] : [
     ["Window trades", q.windowTrades, "All real Stellar DEX fills inside the requested interval window."],
     ["Used trades", q.usedTrades, "Fills that survived the level and spike filters and form the candles."],
     ["Odd prints filtered", q.oddPrintsFiltered, `Prints more than ${q.levelTolerancePct}% away from the running ${q.levelWindow}-trade median (re-checked every ${q.levelRerun} trades). Protects against stray fills far from the market.`],
     ["Level filter", q.levelFiltered, "Removed by the median-distance (level) filter."],
     ["Spike filter", q.spikeFiltered, `Removed by the ${q.spikeTolerancePct}% single-print spike filter.`],
+  ];
+  rows.push(
     ["Extreme wick prints", q.extremeWickPrints, `Prints outside the ${q.wickTolerancePct}% wick tolerance; they stay in the body and volume but are excluded from high/low.`],
     ["Wick-clipped candles", q.wickClippedCandles, "Candles whose displayed wick was clipped to nearby prints. Real high/low are still reported in the legend."],
     ["Candles", candleCount, `${label} bars over real DEX trades.`],
-  ];
+  );
   return (
     <table className="ws-table">
       <tbody>{rows.map(([k, v, d]) => <tr key={k}><td>{k}</td><td><b>{v}</b></td><td className="wrap muted">{d}</td></tr>)}</tbody>

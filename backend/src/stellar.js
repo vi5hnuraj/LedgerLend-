@@ -439,11 +439,10 @@ const TRADES_URL =
   `&counter_asset_issuer=${config.usdcIssuer}`;
 
 // ── deep trade store ──────────────────────────────────────────────────────
-// The pair has ~206 days / 47 000+ trades of history, but paging Horizon
-// takes hundreds of requests. Fetching them per candle request would time
-// out, so the tape is accumulated once in the background and every candle
-// request reads from it: newest pages are re-checked for live prints, and
-// older pages are drained progressively until the beginning is reached.
+// Every trade of the last days, for the short charts and the 24h stats. Paging
+// Horizon takes dozens of requests, so the trades are kept: newest pages are
+// re-checked for live prints, and older pages are loaded only as far back as a
+// chart has asked for. Longer charts use Horizon's own bars, further down.
 const tradeStore = {
   rows: [], // ascending by close time
   keys: new Set(), // Horizon paging tokens — dedup across overlapping pages
@@ -532,13 +531,14 @@ async function fillBackTo(cutoff, ms = 5000) {
 }
 
 let backgroundDrain = null;
-/// Keep filling history in the background so coarse intervals (1D/1W/1M)
-/// become complete a few minutes after the server starts.
-function keepDrainingTradeStore() {
-  if (tradeStore.done || backgroundDrain) return;
+let drainTarget = Infinity; // the furthest back any request has needed
+/// If a request ran out of time, finish loading what it needed in the background.
+function keepDrainingTradeStore(cutoff) {
+  drainTarget = Math.min(drainTarget, cutoff);
+  if (reachesBackTo(drainTarget) || backgroundDrain) return;
   backgroundDrain = (async () => {
-    while (!tradeStore.done) {
-      await drainTradeStore({ pages: 30, ms: 20_000, gapMs: 120 });
+    while (!reachesBackTo(drainTarget)) {
+      await drainTradeStore({ pages: 10, ms: 20_000, gapMs: 120 });
       await new Promise((r) => setTimeout(r, 700));
     }
   })()
@@ -550,40 +550,141 @@ function keepDrainingTradeStore() {
 /// has answered, so its host needs this to let the fill finish first.
 export const pendingBackgroundWork = () => backgroundDrain;
 
+// ── Horizon's own bars, for the long charts ─────────────────────────────────
+// A 1W chart covers more than 100 000 trades. Reading them one by one takes
+// minutes, and a hosted function starts empty every time, so charts of an hour
+// and up are built from the 15-minute and hourly bars Horizon keeps ready.
+
+const BARS_URL = TRADES_URL.replace("/trades?", "/trade_aggregations?");
+const BARS_PER_PAGE = 200; // the most Horizon returns at once
+const BAR_PAGES_AT_ONCE = 8;
+const LONG_CHART = 3600;
+const sourceBarSec = (sec) => (sec >= 86_400 ? 3600 : 900);
+
+async function askHorizon(url) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json())._embedded.records;
+    } catch {
+      // Half a chart would look like a real one, so give up with an error.
+      if (attempt === 3) throw new HttpError(503, "Stellar's trade history is not answering right now. Try again in a moment.");
+      await sleep(300 * attempt);
+    }
+  }
+}
+
+const finishedPages = new Map(); // pages whose time has passed never change
+async function readBarPage(barSec, start) {
+  const key = `${barSec}:${start}`;
+  if (finishedPages.has(key)) return finishedPages.get(key);
+  const end = start + barSec * BARS_PER_PAGE;
+  const finished = Date.now() / 1000 > end + 60;
+  const records = await askHorizon(
+    `${BARS_URL}&resolution=${barSec * 1000}&start_time=${start * 1000}&end_time=${end * 1000}&order=asc&limit=${BARS_PER_PAGE}`
+  );
+  const bars = records.map((r) => ({
+    ts: Number(r.timestamp),
+    open: Number(r.open),
+    high: Number(r.high),
+    low: Number(r.low),
+    close: Number(r.close),
+    avg: Number(r.avg),
+    volume: Number(r.base_volume),
+    trades: Number(r.trade_count),
+  }));
+  if (finished) finishedPages.set(key, bars);
+  return bars;
+}
+
+let firstTradeSec = null;
+async function readBars(barSec, fromSec) {
+  if (firstTradeSec == null) {
+    const [first] = await askHorizon(`${TRADES_URL}&order=asc&limit=1`);
+    if (!first) return [];
+    firstTradeSec = Date.parse(first.ledger_close_time) / 1000;
+  }
+  const span = barSec * BARS_PER_PAGE;
+  const starts = [];
+  for (let s = Math.floor(Math.max(fromSec, firstTradeSec) / span) * span; s * 1000 <= Date.now(); s += span) starts.push(s);
+  const pages = [];
+  for (let i = 0; i < starts.length; i += BAR_PAGES_AT_ONCE) {
+    pages.push(...(await Promise.all(starts.slice(i, i + BAR_PAGES_AT_ONCE).map((s) => readBarPage(barSec, s)))));
+  }
+  return pages.flat().filter((b) => b.ts >= fromSec * 1000);
+}
+
+/// Turn Horizon's bars into prints for aggregateCandles. A stray fill far from
+/// the market can be a bar's open, high, low or close, so each of them is
+/// compared with the median of the nine bars around it, and one that is more
+/// than 10% away is left out. Nine, because strays can outnumber the real trades
+/// for hours; centred, so a real jump in price is kept. Volume and trade counts cover every real fill.
+/// Pure function.
+export function barsToPrints(bars) {
+  const prints = [];
+  let oddPrices = 0;
+  for (let i = 0; i < bars.length; i++) {
+    const b = bars[i];
+    const around = median(bars.slice(Math.max(0, i - 4), i + 5).flatMap((x) => [x.open, x.close, x.avg]));
+    const fits = (p) => Math.abs(p / around - 1) <= LEVEL_TOL;
+    oddPrices += [b.open, b.high, b.low, b.close].filter((p) => !fits(p)).length;
+    const middle = fits(b.avg) ? b.avg : around;
+    const open = fits(b.open) ? b.open : middle;
+    const close = fits(b.close) ? b.close : middle;
+    const range = [b.high, b.low].filter(fits);
+    for (const price of [open, ...range, close]) prints.push({ ts: b.ts, price, amount: 0, n: 0 });
+    Object.assign(prints[prints.length - 1], { amount: b.volume, n: b.trades });
+  }
+  return { prints, oddPrices };
+}
+
+/// The prints behind a chart, with what was left out of them.
+async function readPrints(sec, target) {
+  if (sec >= LONG_CHART) {
+    const barSec = sourceBarSec(sec);
+    const bars = await readBars(barSec, bucketStart(Date.now(), sec) - (target - 1) * sec);
+    const { prints, oddPrices } = barsToPrints(bars);
+    const trades = bars.reduce((sum, b) => sum + b.trades, 0);
+    return {
+      good: prints,
+      trades,
+      dropped: oddPrices,
+      quality: { windowTrades: trades, sourceBars: bars.length, sourceBarMinutes: barSec / 60, oddPrintsFiltered: oddPrices },
+    };
+  }
+
+  const cutoff = Date.now() - target * sec * 1000;
+  await refreshNewestTrades();
+  // Wait for the history this chart needs, then finish it in the background if
+  // it took too long.
+  await fillBackTo(cutoff);
+  keepDrainingTradeStore(cutoff);
+  const rows = tradeStore.rows.filter((r) => r.ts >= cutoff);
+  const { good, levelFiltered, spikeFiltered } = rows.length ? filterOddPrints(rows) : { good: [], levelFiltered: 0, spikeFiltered: 0 };
+  const dropped = rows.length - good.length;
+  return {
+    good,
+    trades: good.length,
+    dropped,
+    quality: {
+      windowTrades: rows.length,
+      usedTrades: good.length,
+      oddPrintsFiltered: dropped,
+      levelFiltered,
+      spikeFiltered,
+      spikeTolerancePct: SPIKE_TOL * 100,
+      levelWindow: LEVEL_K,
+      levelRerun: LEVEL_RERUN,
+    },
+  };
+}
+
 /// Aggregate real XLM/USDC DEX trades into OHLC candles for the trade chart.
 /// `intervalSec` is the bucket size (300 … 2 592 000 for 5m … 1M).
 export async function readCandles(intervalSec, target = 160) {
   const sec = Math.max(60, Math.floor(Number(intervalSec) || 300));
-  const cutoff = Date.now() - target * sec * 1000;
-
-  await refreshNewestTrades();
-  // If history does not reach back far enough yet, block briefly so the first
-  // click on a coarse interval is not empty, then keep draining in background.
-  await fillBackTo(cutoff);
-  keepDrainingTradeStore();
-
-  const rows = tradeStore.rows.filter((r) => r.ts >= cutoff);
-
-  const emptyQuality = {
-    windowTrades: 0,
-    usedTrades: 0,
-    oddPrintsFiltered: 0,
-    levelFiltered: 0,
-    spikeFiltered: 0,
-    extremeWickPrints: 0,
-    wickClippedCandles: 0,
-    wickTolerancePct: Number((wickTolerance(sec) * 100).toFixed(2)),
-    levelTolerancePct: 10,
-    spikeTolerancePct: 6,
-    levelWindow: 101,
-    levelRerun: 150,
-  };
-  if (rows.length === 0) {
-    return { interval: sec, candles: [], trades: 0, dropped: 0, trimmed: 0, dataQuality: emptyQuality, from: null, to: null };
-  }
-
-  const { good, levelFiltered, spikeFiltered } = filterOddPrints(rows);
-  const dropped = rows.length - good.length;
+  const { good, trades, dropped, quality } = await readPrints(sec, target);
 
   // Genuine OHLCV from the accepted fills. These values are never rewritten.
   const candles = aggregateCandles(good, sec);
@@ -619,22 +720,15 @@ export async function readCandles(intervalSec, target = 160) {
   return {
     interval: sec,
     candles: outCandles,
-    trades: good.length,
+    trades,
     dropped,
     trimmed,
     dataQuality: {
-      windowTrades: rows.length,
-      usedTrades: good.length,
-      oddPrintsFiltered: dropped,
-      levelFiltered,
-      spikeFiltered,
+      ...quality,
       extremeWickPrints: trimmed,
       wickClippedCandles,
       wickTolerancePct: Number((wickTolerance(sec) * 100).toFixed(2)),
       levelTolerancePct: LEVEL_TOL * 100,
-      spikeTolerancePct: SPIKE_TOL * 100,
-      levelWindow: LEVEL_K,
-      levelRerun: LEVEL_RERUN,
     },
     from: outCandles[0]?.time ?? null,
     to: outCandles[outCandles.length - 1]?.time ?? null,
@@ -774,13 +868,13 @@ export function aggregateCandles(rows, sec) {
     const t = bucketStart(r.ts, sec);
     const b = buckets.get(t);
     if (!b) {
-      buckets.set(t, { time: t, open: price, high: price, low: price, close: price, volume: r.amount, n: 1, prices: [price] });
+      buckets.set(t, { time: t, open: price, high: price, low: price, close: price, volume: r.amount, n: r.n ?? 1, prices: [price] });
     } else {
       if (price > b.high) b.high = price;
       if (price < b.low) b.low = price;
       b.close = price;
       b.volume += r.amount;
-      b.n += 1;
+      b.n += r.n ?? 1;
       b.prices.push(price);
     }
   }
@@ -877,7 +971,7 @@ export async function readMarketStats24h() {
   const cutoff = Date.now() - 24 * 3600 * 1000;
   await refreshNewestTrades();
   await fillBackTo(cutoff);
-  keepDrainingTradeStore();
+  keepDrainingTradeStore(cutoff);
 
   const stats = summarizeTrades(tradeStore.rows.filter((r) => r.ts >= cutoff));
   const windowComplete = reachesBackTo(cutoff);
@@ -955,8 +1049,8 @@ export async function buildSwapTx(user, side, amountStr, slippageBps = 50) {
   if (side === "buy" && Number(w.usdc) < payNum) {
     throw new HttpError(400, `Not enough USDC in your wallet (need ${quote.payAmount} USDC). Sell XLM or borrow USDC first.`);
   }
-  if (side === "sell" && Number(w.xlm) < payNum + 0.05) {
-    throw new HttpError(400, `Not enough XLM in your wallet (need ${quote.payAmount} XLM plus a small network fee).`);
+  if (side === "sell" && Number(w.xlmSpendable) < payNum) {
+    throw new HttpError(400, notEnoughXlm(w));
   }
 
   const ops = [];
