@@ -9,7 +9,8 @@
 // the LedgerVM oracle fields against real testnet data; it is skipped when
 // the server is not up.
 import assert from "node:assert/strict";
-import { aggregateCandles, trimExtremeWicks, bucketStart, filterOddPrints, summarizeTrades, depthNear } from "../backend/src/stellar.js";
+import { readFileSync } from "node:fs";
+import { aggregateCandles, trimExtremeWicks, bucketStart, filterOddPrints, summarizeTrades, depthNear, barsToPrints, spendableXlm, decodeChainError, declareAccrual } from "../backend/src/stellar.js";
 
 const API = process.env.API_URL || "http://localhost:8787";
 const TIMEFRAMES = [
@@ -259,6 +260,97 @@ test("depth counts only orders within the band around the price", () => {
   const book = { bids: [{ price: 0.97, amount: 5 }, { price: 0.108, amount: 31_908 }], asks: [{ price: 1.02, amount: 7 }, { price: 1.05, amount: 2 }, { price: 1.2, amount: 90 }] };
   assert.deepEqual(depthNear(book, 1, 5), { pct: 5, price: 1, bids: 5, asks: 9 });
   assert.equal(depthNear(book, null, 5), null);
+});
+
+/* ═══ Part 3c — long charts from Horizon's bars ═══════════════════════ */
+
+console.log("\n[3c] Long charts (barsToPrints)");
+
+const hour = (i, over) => ({ ts: T0 + i * 3_600_000, open: 2.4, high: 2.41, low: 2.39, close: 2.4, avg: 2.4, volume: 10, trades: 5, ...over });
+const day = (bars) => aggregateCandles(barsToPrints(bars).prints, 604800);
+const quiet = Array.from({ length: 24 }, (_, i) => hour(i));
+
+test("clean bars keep their prices, volume and trade count", () => {
+  const { prints, oddPrices } = barsToPrints(quiet);
+  const [c] = day(quiet);
+  assert.equal(oddPrices, 0);
+  assert.equal(prints.length, 96);
+  assert.deepEqual([c.open, c.high, c.low, c.close, c.volume, c.n], [2.4, 2.41, 2.39, 2.4, 240, 120]);
+});
+
+test("a run of hours ruled by stray fills does not move the chart", () => {
+  const bars = quiet.slice();
+  bars[10] = hour(10, { close: 0.108, low: 0.108, avg: 1.313 });
+  bars[11] = hour(11, { close: 0.108, low: 0.108, avg: 1.831 });
+  bars[12] = hour(12, { open: 0.108, low: 0.108, avg: 0.333 });
+  bars[13] = hour(13, { open: 0.108, low: 0.108, avg: 0.248 });
+  const [c] = day(bars);
+  assert.ok(c.low >= 2.39, `low was ${c.low}`);
+  assert.equal(barsToPrints(bars).oddPrices, 8);
+  assert.deepEqual([c.volume, c.n], [240, 120], "the strays still count as volume and trades");
+});
+
+test("a real jump in price is kept, on the hour it happened", () => {
+  const bars = quiet.map((b, i) => (i < 12 ? b : hour(i, { open: 4, high: 4.05, low: 3.95, close: 4, avg: 4 })));
+  const { prints, oddPrices } = barsToPrints(bars);
+  assert.equal(oddPrices, 0);
+  assert.equal(prints[47].price, 2.4);
+  assert.equal(prints[48].price, 4);
+});
+
+test("no bars, no prints", () => assert.deepEqual(barsToPrints([]), { prints: [], oddPrices: 0 }));
+
+/* ═══ Part 3d — balances and error messages ═══════════════════════════ */
+
+console.log("\n[3d] Spendable XLM and contract errors");
+
+test("spendable XLM leaves the reserve, open orders and fees", () => {
+  const acc = { subentry_count: 1, num_sponsoring: 0, num_sponsored: 0, balances: [{ asset_type: "native", balance: "100.0000000", selling_liabilities: "10.0000000" }] };
+  assert.equal(spendableXlm(acc), "87");
+  assert.equal(spendableXlm({ ...acc, balances: [{ asset_type: "native", balance: "1.5000000" }] }), "0");
+});
+
+test("a token contract's error #10 is not read as the pool's #10", () => {
+  const token = 'HostError: Error(Contract, #10) … data:["resulting balance is not within the allowed range", 0, -5]';
+  assert.match(decodeChainError(token), /Not enough token balance/);
+  assert.match(decodeChainError("HostError: Error(Contract, #10)"), /cannot liquidate your own/);
+});
+
+/* ═══ Part 3e — pool calls sent right after each other ════════════════ */
+
+console.log("\n[3e] Interest records are always declared");
+
+// The SDK ships two copies of itself; this is the one backend/src imports.
+const sdk = new URL("../backend/node_modules/@stellar/stellar-sdk/", import.meta.url);
+const { exports: entry } = JSON.parse(readFileSync(new URL("package.json", sdk), "utf8"));
+const { SorobanDataBuilder } = await import(new URL(entry["."].import.default ?? entry["."].import, sdk));
+
+const simulated = (readOnly = [], readWrite = []) => {
+  const data = new SorobanDataBuilder();
+  data.setFootprint(readOnly, readWrite);
+  data.setResources(2_000_000, 144, 1_000);
+  data.setResourceFee(20_000);
+  return { transactionData: data, minResourceFee: "20000" };
+};
+
+test("a call simulated in the ledger of the last action can still add interest", () => {
+  const sim = declareAccrual(simulated());
+  assert.equal(sim.transactionData.getReadWrite().length, 5);
+  const { resources, resourceFee } = sim.transactionData.build();
+  assert.deepEqual([resources.instructions, resources.diskReadBytes, resources.writeBytes], [3_000_000, 144, 2_500]);
+  assert.equal(String(resourceFee), sim.minResourceFee, "the fee must cover what is declared");
+});
+
+test("a record that was only read is declared as written, once", () => {
+  const all = declareAccrual(simulated()).transactionData.getReadWrite();
+  const { transactionData } = declareAccrual(simulated([all[0], all[1]], all.slice(2)));
+  assert.equal(transactionData.getReadOnly().length, 0);
+  assert.equal(transactionData.getReadWrite().length, 5);
+});
+
+test("a call that already adds interest is left alone", () => {
+  const all = declareAccrual(simulated()).transactionData.getReadWrite();
+  assert.equal(declareAccrual(simulated([], all)).minResourceFee, "20000");
 });
 
 /* ═══ Part 4 — classic transaction building ═══════════════════════════ */
