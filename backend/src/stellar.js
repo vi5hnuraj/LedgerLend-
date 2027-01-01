@@ -451,6 +451,24 @@ async function drainTradeStore({ pages = 5, ms = 8000, gapMs = 60 } = {}) {
   }
 }
 
+const reachesBackTo = (cutoff) => tradeStore.done || Boolean(tradeStore.rows[0] && tradeStore.rows[0].ts <= cutoff);
+
+/// Load history back to `cutoff`, for at most `ms`. Opening the page asks for
+/// the chart and the market stats together, so when another request is already
+/// loading, wait for it instead of answering with a half-filled chart.
+async function fillBackTo(cutoff, ms = 5000) {
+  const until = Date.now() + ms;
+  let stalled = 0; // Horizon hiccups: give up early and let the next poll retry
+  while (!reachesBackTo(cutoff) && stalled < 3 && Date.now() < until) {
+    const before = tradeStore.deepCursor;
+    if (tradeStore.busy) await sleep(50);
+    else {
+      await drainTradeStore({ pages: 4, ms: until - Date.now(), gapMs: 20 });
+      stalled = tradeStore.deepCursor === before ? stalled + 1 : 0;
+    }
+  }
+}
+
 let backgroundDrain = null;
 /// Keep filling history in the background so coarse intervals (1D/1W/1M)
 /// become complete a few minutes after the server starts.
@@ -479,10 +497,7 @@ export async function readCandles(intervalSec, target = 160) {
   await refreshNewestTrades();
   // If history does not reach back far enough yet, block briefly so the first
   // click on a coarse interval is not empty, then keep draining in background.
-  const oldest = tradeStore.rows[0];
-  if (!tradeStore.done && (!oldest || oldest.ts > cutoff)) {
-    await drainTradeStore({ pages: 12, ms: 5000 });
-  }
+  await fillBackTo(cutoff);
   keepDrainingTradeStore();
 
   const rows = tradeStore.rows.filter((r) => r.ts >= cutoff);
@@ -799,15 +814,11 @@ export function depthNear(book, price, pct) {
 export async function readMarketStats24h() {
   const cutoff = Date.now() - 24 * 3600 * 1000;
   await refreshNewestTrades();
-  let oldest = tradeStore.rows[0];
-  if (!tradeStore.done && (!oldest || oldest.ts > cutoff)) {
-    await drainTradeStore({ pages: 12, ms: 5000 });
-    oldest = tradeStore.rows[0];
-  }
+  await fillBackTo(cutoff);
   keepDrainingTradeStore();
 
   const stats = summarizeTrades(tradeStore.rows.filter((r) => r.ts >= cutoff));
-  const windowComplete = tradeStore.done || Boolean(oldest && oldest.ts <= cutoff);
+  const windowComplete = reachesBackTo(cutoff);
   return {
     windowHours: 24,
     windowComplete,
