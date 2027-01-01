@@ -226,6 +226,11 @@ const CONTRACT_ERRORS = {
 
 export function decodeChainError(msg) {
   const s = String(msg || "");
+  // The token contract numbers its errors too, and its #10 means "balance too
+  // low". Look for its wording before reading the number as one of the pool's.
+  if (/resulting balance is not within the allowed range|balance is not sufficient/i.test(s)) {
+    return "Not enough token balance in your wallet";
+  }
   const m = /Error\(Contract, #(\d+)\)/.exec(s);
   if (m && CONTRACT_ERRORS[Number(m[1])]) return CONTRACT_ERRORS[Number(m[1])];
   if (/trustline/i.test(s)) return "USDC trustline is missing. Enable USDC first.";
